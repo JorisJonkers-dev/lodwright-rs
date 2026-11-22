@@ -1112,12 +1112,17 @@ id = "game-object-uv-clamp"
 fact = "In the game's own object LOD blocks a UV outside 0 to 1 of a model is held at the edge of the model texture's atlas rectangle (clamped), not wrapped. Measured on one red cedar of WastelandNV, whose bark model has UVs from -5.8 to 1.86: its five trunk vertices in the block have the rectangle's right edge as u where the model's u is above 1 and its top edge as v for every model v below 0, while a u inside 0 to 1 lies inside the rectangle. The rectangle has no inset: the edge value is the rectangle's exact edge."
 url = "oracle:game-lod-files"
 licence = "Positions and texture coordinates of a few vertices of the owner's own game files compared with the model's; no content is recorded"
+id = "game-default-land-texture"
+fact = "A land quadrant that has no base texture is drawn with the game's default land texture, which the game's ini names in the [Landscape] section: SDefaultLandDiffuseTexture=DirtWasteland01.dds (normal map DirtWasteland01_N.dds), a file in textures\\landscape. Seen in the engine: the loaded ground of a cell whose quadrants have no base texture is a bright, cracked ground, not a flat dull colour."
+url = "oracle:game-lod-files"
+licence = "One line of the game's own ini and a picture compared by eye; no content recorded"
 date = 2026-11-22
 recorded_by = "J.W. Jonkers"
 role = "specifier"
 verified = false
 note = "Measured on the 289 normal object blocks of the main worldspace (numbers only): with this rule 283 generated segment tables are equal to the game's entry for entry; the other six differ in some counts because their triangle totals differ (faces left out). With the earlier table of eight entries (triangles split by row) the game drew a wall of the McCarran airport (NV_McCarran_RW models, 40 references) that the game's own blocks do not show: the engine switched off the wrong triangles of the loaded cells. Seen in pictures taken at the same place with the game's own LOD, the old table and the new one."
 note = "Agrees with the public method of the Fallout LOD generator xLODGen, whose texture atlas step (LODApp.cs, UVAtlas in the repository TES5Edit/xLODGen; the repository states no licence, read for the method only, nothing copied) clamps each coordinate to the atlas entry's minimum and maximum, and whose host code (Core/wbLOD.pas of TES5Edit/TES5Edit, MPL-2.0) treats all Fallout 3 and New Vegas meshes as untiled (UVRange 10000) because those games do not support several shapes in an LOD block. Found when distant Washington buildings drew a smeared stretched texture: a model UV of -0.02 had become 0.98 under the earlier fractional-part rule."
+note = "Fallout_default.ini of the game folder, section [Landscape]. xEdit's terrain LOD code (Core/wbLOD.pas, MPL-2.0) was searched for a missing base layer and has no rule for it in the file (its terrain LOD generation is in the LODGen program); the method here is the engine's own ini setting. Plain game: our far tiles for base-less cells stay within 1.4 luminance of the game's own tiles on average over all 1024 level 4 tiles (mean 0.9 before)."
 
 [[source]]
 id = "game-lod-water-height"

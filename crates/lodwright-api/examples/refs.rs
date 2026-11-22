@@ -52,6 +52,21 @@ fn main() {
             }
         }
     }
+    if let Ok(b) = std::env::var("BOX") {
+        let v: Vec<f32> = b.split(',').map(|x| x.parse().unwrap()).collect();
+        for (i, (_, p)) in l.plugins.iter().enumerate() {
+            let t = master_table(&l.plugins, p).unwrap();
+            for w in &p.worlds {
+                for r in &w.refs {
+                    let q = r.placement.pos;
+                    if q[0] > v[0] && q[0] < v[1] && q[1] > v[2] && q[1] < v[3] {
+                        println!("RAW plug={} world={:08X} ref={:08X} base={:08X} flags={:08X} pos=({:.0},{:.0},{:.0}) cell={:?} ep={}", i, absolute(w.form_id, &t, i as u32), absolute(r.form_id, &t, i as u32), absolute(r.base, &t, i as u32), r.flags, q[0], q[1], q[2], r.cell, r.enable_parent);
+                    }
+                }
+            }
+        }
+        return;
+    }
     for (wid, wname) in idx.worlds() {
         let inst = lodwright_core::objects::visible_instances(&l.plugins, wid).unwrap();
         for x in inst

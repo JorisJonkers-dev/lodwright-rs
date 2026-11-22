@@ -593,7 +593,6 @@ fn walk(dir: &std::path::Path) -> Vec<String> {
 }
 
 #[test]
-<<<<<<< HEAD
 fn a_model_that_is_missing_or_unreadable_is_named_in_a_warning() {
     let out = temp("warn-missing");
     let report = generate_objects(
@@ -616,7 +615,9 @@ fn a_model_that_is_missing_or_unreadable_is_named_in_a_warning() {
         said[0].contains("zzz_lod.nif") && said[0].contains("left out"),
         "{said:?}"
     );
-=======
+}
+
+#[test]
 fn a_uv_outside_the_texture_is_held_at_its_edge_not_wrapped_to_the_far_edge() {
     // a vertex a hair outside the texture (-0.02, 1.02) must not jump to the other side of the tile, and a texture
     // meant to repeat (2.5, -3.0) is held at the edge, as the game's own blocks do
@@ -651,5 +652,4 @@ fn a_uv_outside_the_texture_is_held_at_its_edge_not_wrapped_to_the_far_edge() {
     // held at the edges: -0.02 is the tile's left edge, 1.02 its bottom edge, 2.5 its right edge, -3.0 its top edge
     assert!((u_mid - f32::midpoint(u0, u_far)).abs() < 1e-4, "{uv:?}");
     assert!((v_mid - f32::midpoint(v0, v1)).abs() < 1e-4, "{uv:?}");
->>>>>>> fix/object-uv-clamp
 }

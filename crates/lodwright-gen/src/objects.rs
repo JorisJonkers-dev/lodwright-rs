@@ -206,7 +206,6 @@ fn cell_of(i: &Instance) -> (i32, i32) {
     })
 }
 
-<<<<<<< HEAD
 // source: game-object-block-segments
 /// The segment of a block that holds an instance's triangles: one per cell of the block's four by four cells,
 /// x-major (`cell x * 4 + cell y`), by the cell of the reference, so the game can switch off the LOD of the cells it
@@ -217,13 +216,11 @@ fn segment_of(i: &Instance, block: (i32, i32)) -> usize {
     at(cx, block.0) * BLOCK_CELLS as usize + at(cy, block.1)
 }
 
-=======
 // source: game-object-uv-clamp
 /// A UV inside the atlas rectangle of its texture. A coordinate outside 0 to 1 is held at the nearest edge, as the
 /// game's own blocks do: a texture that is meant to repeat cannot repeat inside an atlas, and the fractional part
 /// would turn a vertex that is a hair outside the texture (-0.02) into the far edge (0.98) and smear the whole
 /// texture across its triangles.
->>>>>>> fix/object-uv-clamp
 fn rect_uv(r: &Rect, atlas: &Atlas, uv: [f32; 2]) -> [f32; 2] {
     let (u, v) = (uv[0].clamp(0.0, 1.0), uv[1].clamp(0.0, 1.0));
     [

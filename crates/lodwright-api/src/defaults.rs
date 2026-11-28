@@ -7,7 +7,7 @@
 use lodwright_contract::{
     DEFAULTS_CONTRACT, DROP_UNDER_WATER_RANGE, Defaults, LevelDefault, MAX_VERTICES_RANGE,
     OptionInfo, OptionKind, QUALITY_MIN, Request, TERRAIN_LEVELS, TEXTURE_SCALE_RANGE,
-    TEXTURE_SIZE_RANGE, THREADS_MIN,
+    TEXTURE_SIZE_RANGE, THREADS_MIN, VIEW_DISTANCE_RANGE,
 };
 use lodwright_core::terrain::{LevelSettings, TerrainSettings};
 use serde_json::Value;
@@ -38,6 +38,8 @@ const FAR_LIGHTS_SINCE: &str = "0.18.0";
 const FAR_MODEL_SINCE: &str = "0.18.0";
 /// The release that adds `objects.far_glow`.
 const FAR_GLOW_SINCE: &str = "0.20.0";
+/// The release that adds `trees.density`, `far_view.view_distance` and `far_view.far_plants`.
+const FAR_VIEW_SINCE: &str = "0.22.0";
 
 /// The value at a dotted `key` of `doc`, `null` when the key is left out.
 fn at(doc: &Value, key: &str) -> Value {
@@ -58,6 +60,7 @@ fn option(doc: &Value, key: &str, kind: OptionKind) -> OptionInfo {
         power_of_two: false,
         tier: 1,
         since: REQUEST_V1_SINCE.to_owned(),
+        reserved: false,
     }
 }
 
@@ -79,6 +82,7 @@ fn per_level(key: &str, kind: OptionKind, value: impl Fn(&LevelSettings) -> Valu
         power_of_two: false,
         tier: 2,
         since: REQUEST_V1_SINCE.to_owned(),
+        reserved: false,
     }
 }
 
@@ -171,6 +175,32 @@ pub fn request_defaults() -> Defaults {
         ..option(&doc, "objects.far_glow", OptionKind::Switch)
     });
     options.push(option(&doc, "trees.enabled", OptionKind::Switch));
+    let defaults = Request::new("", &[], "");
+    options.push(OptionInfo {
+        default: Value::from(f64::from(defaults.trees.density)),
+        minimum: Some(0.0),
+        maximum: Some(1.0),
+        tier: 3,
+        since: FAR_VIEW_SINCE.to_owned(),
+        ..option(&doc, "trees.density", OptionKind::Number)
+    });
+    // reserved: no generation knob behind these two yet (`FarViewRequest`)
+    options.push(OptionInfo {
+        default: Value::Null,
+        minimum: Some(f64::from(VIEW_DISTANCE_RANGE.0)),
+        maximum: Some(f64::from(VIEW_DISTANCE_RANGE.1)),
+        tier: 3,
+        since: FAR_VIEW_SINCE.to_owned(),
+        reserved: true,
+        ..option(&doc, "far_view.view_distance", OptionKind::Integer)
+    });
+    options.push(OptionInfo {
+        default: Value::Bool(defaults.far_view.far_plants),
+        tier: 3,
+        since: FAR_VIEW_SINCE.to_owned(),
+        reserved: true,
+        ..option(&doc, "far_view.far_plants", OptionKind::Switch)
+    });
     // off by default and not written while off: the default comes from the request type
     options.push(OptionInfo {
         default: Value::Bool(Request::new("", &[], "").output.pack),
@@ -279,7 +309,8 @@ mod tests {
             } else {
                 parent
                     .split('.')
-                    .fold(&mut doc, |v, part| v.get_mut(part).unwrap())
+                    // a section that is at its defaults is not written: make it
+                    .fold(&mut doc, |v, part| &mut v[part])
             };
             target[last] = value.clone();
         }
@@ -309,9 +340,13 @@ mod tests {
                         Value::Object(serde_json::Map::new())
                     }
                     // a switch that is on by default is written only when off
-                    Value::Null if o.kind == OptionKind::Switch => {
-                        Value::Bool(o.key == "terrain.water_walls" || o.key == "terrain.land_light")
-                    }
+                    Value::Null if o.kind == OptionKind::Switch => Value::Bool(
+                        o.key == "terrain.water_walls"
+                            || o.key == "terrain.land_light"
+                            || o.key == "far_view.far_plants",
+                    ),
+                    // a density of 1 and an absent distance are not written
+                    Value::Null if o.key == "trees.density" => Value::from(1.0),
                     v => v,
                 };
                 assert_eq!(o.default, written, "{}", o.key);
@@ -377,7 +412,8 @@ mod tests {
                     || o.since == "0.16.0"
                     || o.since == "0.17.0"
                     || o.since == "0.18.0"
-                    || o.since == "0.20.0"))));
+                    || o.since == "0.20.0"
+                    || o.since == "0.22.0"))));
         let lights = d.option("objects.far_lights").unwrap();
         assert_eq!(
             (lights.tier, lights.kind, &lights.default),
@@ -395,6 +431,32 @@ mod tests {
         let glow = d.option("objects.far_glow").unwrap();
         assert_eq!((glow.tier, glow.default.clone()), (3, Value::Bool(false)));
         assert_eq!(d.option("limits.threads").unwrap().default, Value::Null);
+        let density = d.option("trees.density").unwrap();
+        assert_eq!(
+            (
+                density.default.clone(),
+                density.minimum,
+                density.maximum,
+                density.reserved
+            ),
+            (Value::from(1.0), Some(0.0), Some(1.0), false)
+        );
+        assert_eq!(
+            (
+                d.option("far_view.view_distance").unwrap().default.clone(),
+                d.option("far_view.far_plants").unwrap().default.clone()
+            ),
+            (Value::Null, Value::Bool(true))
+        );
+        assert_eq!(
+            d.options
+                .iter()
+                .filter(|o| o.reserved)
+                .map(|o| o.key.as_str())
+                .collect::<Vec<_>>(),
+            ["far_view.view_distance", "far_view.far_plants"],
+            "only the two far view options are reserved"
+        );
         assert_eq!(
             d.option("terrain.water").unwrap().default,
             Value::Bool(true)

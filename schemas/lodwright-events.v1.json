@@ -34,6 +34,15 @@
           "format": "uint32",
           "minimum": 0
         },
+        "minutes_left": {
+          "description": "`seconds_left` in whole minutes, rounded up (a run with 61 seconds left has 2 minutes left).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "of": {
           "description": "Blocks of this kind and level in total, in this world.",
           "type": "integer",
@@ -94,6 +103,15 @@
         },
         "run_total": {
           "description": "The run's total, in the units of `run_done`; the same on every line of a run.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "seconds_left": {
+          "description": "An estimate of the seconds the run still needs, from the time spent and the run's progress. Absent until\nthe run has been going long enough (3 seconds and 2 percent) to say anything.",
           "type": [
             "integer",
             "null"

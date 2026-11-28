@@ -23,13 +23,14 @@ pub use digest::{Sha256Stream, arguments_digest, sha256_digest, sha256_digest_of
 pub use event::{BlockKind, Event};
 pub use manifest::{MANIFEST_CONTRACT, MANIFEST_FILE, Manifest, ManifestBlock, ManifestFile};
 pub use plan::{
-    Bounds, Capabilities, LevelPlan, Plan, PlannedBlock, ToolInfo, WorldPlan, round_error,
+    BlockCost, Bounds, Capabilities, Estimate, LevelPlan, Plan, PlannedBlock, ToolInfo, WorldPlan,
+    round_error,
 };
 pub use request::{
-    DROP_UNDER_WATER_RANGE, FullModelShapes, IncludeRule, Inclusion, LevelRequest, Limits,
-    MAX_VERTICES_RANGE, ObjectsRequest, OutputRequest, QUALITY_MIN, Request, ShippedShapeRule,
-    TERRAIN_LEVELS, TEXTURE_SCALE_RANGE, TEXTURE_SIZE_RANGE, THREADS_MIN, TerrainRequest,
-    TreesRequest,
+    DROP_UNDER_WATER_RANGE, FarViewRequest, FullModelShapes, IncludeRule, Inclusion, LevelRequest,
+    Limits, MAX_VERTICES_RANGE, ObjectsRequest, OutputRequest, QUALITY_MIN, Request,
+    ShippedShapeRule, TERRAIN_LEVELS, TEXTURE_SCALE_RANGE, TEXTURE_SIZE_RANGE, THREADS_MIN,
+    TerrainRequest, TreesRequest, VIEW_DISTANCE_RANGE,
 };
 pub use result::{
     BlockCounts, ContractInfo, DroppedFaces, Handshake, ResultDoc, Status, StepProfile,

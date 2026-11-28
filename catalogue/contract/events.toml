@@ -28,3 +28,15 @@ id = "library_progress_and_cancel"
 title = "The library reports each step and block through a Progress callback and stops at a cancel token"
 status = "implemented"
 evidence = ["crates/lodwright-api/src/progress.rs"]
+
+[[item]]
+id = "minutes_left"
+title = "Events carry seconds_left and minutes_left (rounded up) from the run's elapsed time and progress, once the run is 3 seconds and 2 percent in"
+status = "implemented"
+evidence = ["crates/lodwright-api/src/progress.rs"]
+
+[[item]]
+id = "phase_ids"
+title = "The phase identifiers read_plugins, terrain, objects, trees, pack and manifest are stable"
+status = "implemented"
+evidence = ["crates/lodwright-api/src/progress.rs"]

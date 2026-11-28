@@ -935,9 +935,10 @@ pub fn generate(
             progress.report(&run.start(Step::Trees, Some(world.name())));
             clock.begin("trees", Some(world.name()));
             let bases = &tree_bases;
-            let refs =
+            let mut refs =
                 lodwright_core::trees::tree_references(&loaded.plugins, world.form_id(), bases)
                     .map_err(|e| load_order_error(&e))?;
+            lodwright_core::trees::thin(&mut refs, request.trees.density);
             let south_west = anchor;
             let trees = lodwright_gen::generate_trees_with_progress(
                 world.name(),

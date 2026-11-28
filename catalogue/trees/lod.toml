@@ -53,3 +53,9 @@ title = "The order of trees inside a block is the game's own"
 status = "partial"
 notes = "Types, positions, scales and form ids agree as sets; the order is open, and the rotation is derived from the form id."
 evidence = ["docs/gap-list.md"]
+
+[[item]]
+id = "tree_density"
+title = "trees.density keeps a fixed subset of the trees by form id, hides the rest in their blocks, and at 1 changes no file"
+status = "implemented"
+evidence = ["crates/lodwright-core/src/trees.rs"]

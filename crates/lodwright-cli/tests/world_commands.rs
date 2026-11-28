@@ -64,9 +64,54 @@ fn plan_prints_the_text_report_for_one_world() {
         "--world",
         "testland",
         "--blocks",
+        "--threads",
+        "4",
     ]);
     assert_eq!((code, err.as_str()), (EXIT_OK, ""));
     assert_golden(&golden("plan_text.txt"), &out);
+}
+
+#[test]
+fn the_plan_estimates_its_size_and_a_duration_that_shortens_with_more_threads() {
+    let dir = data_folder("estimate");
+    let run = |threads: &str| -> serde_json::Value {
+        let (code, out, _) = go(&[
+            "plan",
+            "--data",
+            dir.to_str().unwrap(),
+            "--plugin",
+            "Base.esm",
+            "--plugin",
+            "Patch.esp",
+            "--format",
+            "json",
+            "--threads",
+            threads,
+        ]);
+        assert_eq!(code, EXIT_OK);
+        serde_json::from_str(&out).unwrap()
+    };
+    let (one, eight) = (run("1"), run("8"));
+    let (e1, e8) = (&one["estimate"], &eight["estimate"]);
+    assert_eq!(e1["output_bytes"], e8["output_bytes"]);
+    assert!(e1["output_bytes"].as_u64().unwrap() > 0);
+    assert_eq!(
+        (e1["threads"].as_u64(), e8["threads"].as_u64()),
+        (Some(1), Some(8))
+    );
+    assert!(e8["expected_seconds"].as_u64() <= e1["expected_seconds"].as_u64());
+    assert_eq!(e1["covers"], serde_json::json!(["terrain"]));
+    let per_world: u64 = one["worlds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["estimate"]["output_bytes"].as_u64().unwrap())
+        .sum();
+    assert_eq!(
+        per_world,
+        e1["output_bytes"].as_u64().unwrap(),
+        "the plan adds up its worlds"
+    );
 }
 
 #[test]
@@ -85,6 +130,8 @@ fn plan_prints_json_for_every_world() {
         "Other.esp",
         "--format",
         "json",
+        "--threads",
+        "4",
     ]);
     assert_eq!(code, EXIT_OK);
     // The tool version changes with every release, so the golden file holds a placeholder.

@@ -393,6 +393,36 @@ pub fn rotation_for(reference: u32) -> f32 {
     unit * std::f32::consts::TAU
 }
 
+/// Whether the tree of `reference` stays at `density` (0 to 1): a fixed function of the form id, so the same
+/// density keeps the same trees and a lower density keeps a subset of what a higher one keeps. A density of 1 or
+/// more keeps every tree, 0 or less none.
+#[must_use]
+pub fn kept_at_density(reference: u32, density: f32) -> bool {
+    if density >= 1.0 {
+        return true;
+    }
+    // splitmix64 of the form id, a different stream from the rotation's
+    let mut z = u64::from(reference & 0x00FF_FFFF).wrapping_add(0xD1B5_4A32_D192_ED03);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    let unit = (z >> 40) as f32 / (1_u64 << 24) as f32;
+    unit < density
+}
+
+/// Hide the trees that `density` leaves out. A hidden tree keeps its block (the block file is still written, as for
+/// any hidden reference), so only the number of trees changes. At a density of 1 the references are untouched.
+pub fn thin(refs: &mut [TreeRef], density: f32) {
+    if density >= 1.0 {
+        return;
+    }
+    for r in refs.iter_mut().filter(|r| !r.hidden && !r.fallen) {
+        if !kept_at_density(r.reference, density) {
+            r.hidden = true;
+        }
+    }
+}
+
 /// Blocks keyed by their south-west cell, built from references; `type_of` gives the type index of a base (and
 /// `None` for one without a billboard), `shift` the billboard's position shift and scale factor.
 ///
@@ -439,9 +469,57 @@ pub fn assemble(
 
 #[cfg(test)]
 mod tests {
+    fn visible(reference: u32) -> TreeRef {
+        TreeRef {
+            base: 1,
+            pos: [0.0; 3],
+            scale: 1.0,
+            reference,
+            hidden: false,
+            fallen: false,
+        }
+    }
+
+    #[test]
+    fn a_density_of_one_changes_no_tree_and_zero_hides_every_tree() {
+        covers(&[ids::trees::lod::TREE_DENSITY]);
+        let mut refs: Vec<TreeRef> = (0..200).map(visible).collect();
+        let before = refs.clone();
+        thin(&mut refs, 1.0);
+        assert_eq!(refs, before);
+        thin(&mut refs, 0.0);
+        assert!(refs.iter().all(|r| r.hidden));
+    }
+
+    #[test]
+    fn a_half_density_keeps_about_half_and_a_lower_density_keeps_a_subset() {
+        let kept = |d: f32| -> Vec<u32> { (0..4000).filter(|r| kept_at_density(*r, d)).collect() };
+        let half = kept(0.5);
+        assert!((1800..2200).contains(&half.len()), "{}", half.len());
+        let quarter = kept(0.25);
+        assert!(quarter.iter().all(|r| half.contains(r)));
+        assert_eq!(half, kept(0.5), "the same density keeps the same trees");
+    }
+
+    #[test]
+    fn thinning_keeps_the_blocks_and_leaves_hidden_and_fallen_references_alone() {
+        covers(&[ids::trees::lod::TREE_DENSITY]);
+        let mut refs = vec![visible(5), visible(6)];
+        refs[1].fallen = true;
+        thin(&mut refs, 0.0);
+        assert!(refs[0].hidden && !refs[1].hidden && refs[1].fallen);
+        let (blocks, _) = assemble(&refs, (0, 0), &|_| Some((0, [0.0; 3], 1.0)));
+        assert_eq!(
+            blocks.len(),
+            1,
+            "the block of a hidden tree is still written"
+        );
+        assert!(blocks.values().all(TreeBlock::is_empty));
+    }
+
     use super::{
-        Tree, TreeBlock, TreeType, assemble, block_of, parse_block, parse_types, tree_bases,
-        tree_references, write_block, write_types,
+        Tree, TreeBlock, TreeRef, TreeType, assemble, block_of, kept_at_density, parse_block,
+        parse_types, thin, tree_bases, tree_references, write_block, write_types,
     };
     use crate::plugin::{ReadOptions, read_with};
     use lodwright_testkit::plugin::{Group, PluginBuilder, Record};

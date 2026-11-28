@@ -17,6 +17,17 @@
       "type": "string",
       "const": "lodwright-plan"
     },
+    "estimate": {
+      "description": "What the whole plan is expected to write and take (see [`Estimate`]).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Estimate"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "inputs_digest": {
       "description": "SHA-256 over the sizes and contents of the plugins, in load order (never the content itself).",
       "type": "string"
@@ -156,6 +167,57 @@
         "settings",
         "object_lod",
         "tree_lod"
+      ]
+    },
+    "Estimate": {
+      "description": "What a run is expected to write and to take, from the plan. **An estimate**, made to err on the long and large\nside: the constants above are round figures read from the measured runs of `docs/performance.md`, not a model of\nthe machine, and the plan only knows the terrain.",
+      "type": "object",
+      "properties": {
+        "covers": {
+          "description": "What the figures cover: `terrain` for now. A reader must not read them as the size of the whole output.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cpu_seconds": {
+          "description": "CPU seconds of the parallel work, the part `threads` divides.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "expected_seconds": {
+          "description": "The seconds the run is expected to take with `threads` workers, terrain plus an allowance\n([`OTHER_STEPS_PERCENT`]) for the steps the plan does not know.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "output_bytes": {
+          "description": "Bytes of the terrain files (meshes, diffuse and normal maps) the run writes. The textures are counted exactly\n(BC1 with every mip level); the meshes are counted by [`MESH_BYTES_PER_VERTEX`] and its neighbours. The\nsettings file, object LOD, tree LOD and the manifest are not counted: the plan does not know them.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "serial_seconds": {
+          "description": "Seconds of the work one thread does alone.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "threads": {
+          "description": "The worker threads the duration assumes.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "output_bytes",
+        "expected_seconds",
+        "cpu_seconds",
+        "serial_seconds",
+        "threads",
+        "covers"
       ]
     },
     "LevelPlan": {
@@ -336,6 +398,17 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0
+        },
+        "estimate": {
+          "description": "What this world is expected to write and take (see [`Estimate`]).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Estimate"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "form_id": {
           "description": "Absolute form id, eight upper-case hex digits.",

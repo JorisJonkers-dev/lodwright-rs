@@ -5,11 +5,11 @@ use lodwright_testkit::{covers, ids};
 use std::path::{Path, PathBuf};
 
 use lodwright_contract::{
-    Bounds, Capabilities, Channels, CorrelationBlock, CorrelationLevel, CorrelationReport,
-    CorrelationSummary, DocumentKind, LevelPlan, ObjectBlock, ObjectReport, Plan, PlannedBlock,
-    Request, ResultDoc, Status, ToolInfo, VerifyDoc, VerifyFinding, WaterBlock, WaterReport,
-    WorldPlan, Written, check_plan, check_request, check_result, check_verify, schema_file_name,
-    schema_json, sha256_digest,
+    BlockCost, Bounds, Capabilities, Channels, CorrelationBlock, CorrelationLevel,
+    CorrelationReport, CorrelationSummary, DocumentKind, Estimate, LevelPlan, ObjectBlock,
+    ObjectReport, Plan, PlannedBlock, Request, ResultDoc, Status, ToolInfo, VerifyDoc,
+    VerifyFinding, WaterBlock, WaterReport, WorldPlan, Written, check_plan, check_request,
+    check_result, check_verify, schema_file_name, schema_json, sha256_digest,
 };
 use lodwright_testkit::golden::assert_golden;
 
@@ -40,6 +40,15 @@ fn sample_plan(with_blocks: bool) -> Plan {
         texture_size: [512, 512],
         mips: 10,
     };
+    let estimate = Estimate::of_blocks(
+        &[BlockCost {
+            vertices: 4,
+            triangles: 2,
+            diffuse_size: 512,
+            normal_size: 512,
+        }],
+        4,
+    );
     Plan {
         schema_version: 1,
         contract: "lodwright-plan".into(),
@@ -67,8 +76,10 @@ fn sample_plan(with_blocks: bool) -> Plan {
                 max_error: 0.0,
             }],
             blocks: with_blocks.then(|| vec![block]),
+            estimate: Some(estimate.clone()),
         }],
         warnings: vec![],
+        estimate: Some(Estimate::combine(&[estimate], 4)),
     }
 }
 

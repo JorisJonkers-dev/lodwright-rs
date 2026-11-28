@@ -349,11 +349,26 @@ a reader:
 * `run_done`, `run_total`: run-wide progress. `run_total` is 10000 on every event of a run and `run_done` never
   decreases, also when terrain blocks finish out of order. Show `run_done / run_total`.
 
+### Minutes left and phase identifiers (since 0.22.0)
+
+Every event with `run_total` also carries, once the run has been going for 3 seconds and has done 2 percent of
+`run_total`, `seconds_left` and `minutes_left` (`seconds_left` in whole minutes, rounded up). They come from the time
+spent and `run_done`: `elapsed * (run_total - run_done) / run_done`, a straight-line estimate. The bar's weights are
+estimates, so the figure moves when a phase is faster or slower than its share, and a resumed run that keeps most
+blocks reads too long until the blocks it must build begin. Before the run is old enough both are absent: a reader
+shows no time rather than a guess. A finished run has 0.
+
+The phase identifiers are stable names: `read_plugins`, `terrain`, `objects`, `trees`, `pack`, `manifest` (the `step` of
+a library event, the `phase` of a line; `Step::ALL` lists them in run order and `Step::from_name` reads one). A release
+that renames or removes one is a breaking change; a new one may appear, and a reader treats an identifier it does not
+know as an unnamed stage. A caller with fewer stages than six maps several onto one, for example `read_plugins` to its
+first stage and `pack` with `manifest` to its last.
+
 The shares are fixed: reading the plugins 3 percent, the manifest 2 percent, packing 5 percent when `output.pack` is on (a `pack` phase before the manifest), the rest split across the phases by the
 weights terrain 3, objects 4, trees 3 (estimates from a run of ten plugins; they decide the shape of the bar, never
 its direction). Inside a terrain phase the levels share the phase by the area of their blocks (a level of 4 cells
 has sixty-four times the blocks of a level of 32), so the bar does not stall at the first level. A level the world
-is too small for is skipped and its share is added when the next one starts. The numbers carry no time estimate.
+is too small for is skipped and its share is added when the next one starts. The time left is below.
 `run_done` reaches `run_total` only with the result (a run that finds its output up to date emits the read event
 only): a reader treats the result as 100 percent.
 

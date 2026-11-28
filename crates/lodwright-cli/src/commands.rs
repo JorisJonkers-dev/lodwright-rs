@@ -6,8 +6,8 @@ use std::io::Write;
 use std::path::Path;
 
 use lodwright_contract::{
-    Bounds, Capabilities, LevelPlan, PLAN_CONTRACT, Plan, PlannedBlock, ResultDoc, Status,
-    ToolInfo, WorldPlan, arguments_digest, peak_memory_mib, round_error,
+    BlockCost, Bounds, Capabilities, Estimate, LevelPlan, PLAN_CONTRACT, Plan, PlannedBlock,
+    ResultDoc, Status, ToolInfo, WorldPlan, arguments_digest, peak_memory_mib, round_error,
 };
 use lodwright_core::raster::{BlockGrid, HeightRaster};
 use lodwright_core::terrain::{TerrainPlan, TerrainSettings, plan_world};
@@ -87,7 +87,12 @@ fn bounds_text(world: &Worldspace) -> String {
     )
 }
 
-fn text_report(world: &Worldspace, plan: &TerrainPlan, blocks: bool) -> String {
+fn text_report(
+    world: &Worldspace,
+    plan: &TerrainPlan,
+    blocks: bool,
+    estimate: &Estimate,
+) -> String {
     let mut out = String::new();
     let _ = writeln!(
         out,
@@ -106,6 +111,7 @@ fn text_report(world: &Worldspace, plan: &TerrainPlan, blocks: bool) -> String {
         );
     }
     let _ = writeln!(out, "  settings: {}", plan.settings_path);
+    let _ = writeln!(out, "  estimate: {}", estimate_text(estimate));
     if blocks {
         for b in &plan.blocks {
             let _ = writeln!(
@@ -155,8 +161,48 @@ pub(crate) fn count(n: usize) -> u64 {
     u64::try_from(n).unwrap_or(u64::MAX)
 }
 
-fn world_document(world: &Worldspace, plan: &TerrainPlan, blocks: bool) -> WorldPlan {
+/// The worker threads a plan's duration assumes: the count the arguments name, else every core of the machine.
+fn estimate_threads(options: &Options) -> u32 {
+    if options.threads > 0 {
+        return u32::try_from(options.threads).unwrap_or(u32::MAX);
+    }
+    std::thread::available_parallelism().map_or(1, |n| u32::try_from(n.get()).unwrap_or(u32::MAX))
+}
+
+/// What the plan's blocks are expected to write and take, with `threads` workers.
+pub(crate) fn estimate_of(plan: &TerrainPlan, threads: u32) -> Estimate {
+    let costs: Vec<BlockCost> = plan
+        .blocks
+        .iter()
+        .map(|b| BlockCost {
+            vertices: count(b.vertices),
+            triangles: count(b.triangles),
+            diffuse_size: b.diffuse_size,
+            normal_size: b.normal_size,
+        })
+        .collect();
+    Estimate::of_blocks(&costs, threads)
+}
+
+/// The size and duration in words, as the text plan prints them.
+fn estimate_text(e: &Estimate) -> String {
+    #[allow(clippy::cast_precision_loss)]
+    let mib = e.output_bytes as f64 / (1024.0 * 1024.0);
+    format!(
+        "terrain output about {mib:.1} MiB, about {} min with {} threads (an estimate; objects and trees are not in the plan)",
+        e.expected_seconds.div_ceil(60),
+        e.threads
+    )
+}
+
+fn world_document(
+    world: &Worldspace,
+    plan: &TerrainPlan,
+    blocks: bool,
+    estimate: Estimate,
+) -> WorldPlan {
     WorldPlan {
+        estimate: Some(estimate),
         name: world.name().to_owned(),
         form_id: format!("{:08X}", world.form_id()),
         cells: count(world.cell_count()),
@@ -213,6 +259,8 @@ pub fn plan(options: &Options, out: &mut dyn Write) -> Result<(), Failure> {
     let chosen = select_ids(&index, options.world.as_deref())?;
     let settings = TerrainSettings::default();
     let mut documents = Vec::new();
+    let mut estimates = Vec::new();
+    let threads = estimate_threads(options);
     let mut text = String::new();
     // one world at a time: each assembled world is dropped before the next is built
     for id in chosen {
@@ -221,9 +269,15 @@ pub fn plan(options: &Options, out: &mut dyn Write) -> Result<(), Failure> {
         };
         let plan = plan_world(&world, &settings)
             .map_err(|e| Failure::new("plan_failed", format!("world {}: {e}", world.name())))?;
+        let estimate = estimate_of(&plan, threads);
+        estimates.push(estimate.clone());
         match options.format {
-            Format::Text => text.push_str(&text_report(&world, &plan, options.blocks)),
-            Format::Json => documents.push(world_document(&world, &plan, options.blocks)),
+            Format::Text => {
+                text.push_str(&text_report(&world, &plan, options.blocks, &estimate));
+            }
+            Format::Json => {
+                documents.push(world_document(&world, &plan, options.blocks, estimate));
+            }
         }
     }
     if options.format == Format::Json {
@@ -236,6 +290,7 @@ pub fn plan(options: &Options, out: &mut dyn Write) -> Result<(), Failure> {
             capabilities: Capabilities::current(),
             worlds: documents,
             warnings: Vec::new(),
+            estimate: Some(Estimate::combine(&estimates, threads)),
         };
         text = serde_json::to_string(&document)
             .map_err(|e| Failure::new("output_failed", e.to_string()))?

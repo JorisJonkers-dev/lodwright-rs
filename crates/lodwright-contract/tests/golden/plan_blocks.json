@@ -61,8 +61,28 @@
           ],
           "mips": 10
         }
-      ]
+      ],
+      "estimate": {
+        "output_bytes": 352124,
+        "expected_seconds": 30,
+        "cpu_seconds": 1,
+        "serial_seconds": 20,
+        "threads": 4,
+        "covers": [
+          "terrain"
+        ]
+      }
     }
   ],
-  "warnings": []
+  "warnings": [],
+  "estimate": {
+    "output_bytes": 352124,
+    "expected_seconds": 44,
+    "cpu_seconds": 1,
+    "serial_seconds": 30,
+    "threads": 4,
+    "covers": [
+      "terrain"
+    ]
+  }
 }

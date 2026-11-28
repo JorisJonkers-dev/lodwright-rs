@@ -4,6 +4,7 @@ world Testland (form 00000A00): 3 cells, x -5..1 y 0..3, max seam error 216.00
   level 16: 1 blocks, 278 vertices, 324 triangles, max error 32.00
   level 32: 1 blocks, 277 vertices, 322 triangles, max error 48.43
   settings: lodsettings/testland.dlodsettings
+  estimate: terrain output about 0.5 MiB, about 1 min with 4 threads (an estimate; objects and trees are not in the plan)
   block L4 (-5,0) step 1 vertices 64 triangles 62 error 0.00 meshes/landscape/lod/testland/testland.level4.x-5.y0.nif
   block L4 (-1,0) step 1 vertices 168 triangles 202 error 0.00 meshes/landscape/lod/testland/testland.level4.x-1.y0.nif
   block L8 (-5,0) step 1 vertices 270 triangles 308 error 20.63 meshes/landscape/lod/testland/testland.level8.x-5.y0.nif

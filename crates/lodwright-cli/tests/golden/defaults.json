@@ -138,6 +138,33 @@
       "tier": 1
     },
     {
+      "default": 1.0,
+      "key": "trees.density",
+      "kind": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "since": "0.22.0",
+      "tier": 3
+    },
+    {
+      "default": null,
+      "key": "far_view.view_distance",
+      "kind": "integer",
+      "maximum": 1024.0,
+      "minimum": 1.0,
+      "reserved": true,
+      "since": "0.22.0",
+      "tier": 3
+    },
+    {
+      "default": true,
+      "key": "far_view.far_plants",
+      "kind": "switch",
+      "reserved": true,
+      "since": "0.22.0",
+      "tier": 3
+    },
+    {
       "default": false,
       "key": "output.pack",
       "kind": "switch",

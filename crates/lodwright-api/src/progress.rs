@@ -27,6 +27,25 @@ pub enum Step {
 }
 
 impl Step {
+    /// Every step, in the order a run goes through them. The names below are the stable phase identifiers of a run:
+    /// they are written in the `step` of a library event and in the `phase` of an events line, and a release that
+    /// renames or removes one is a breaking change (`phase_ids_are_stable` pins them). A caller maps these onto its
+    /// own stage names and treats an identifier it does not know as an unnamed stage.
+    pub const ALL: [Self; 6] = [
+        Self::ReadPlugins,
+        Self::Terrain,
+        Self::Objects,
+        Self::Trees,
+        Self::Pack,
+        Self::Manifest,
+    ];
+
+    /// The step with the identifier `name`, if this build has one.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.name() == name)
+    }
+
     /// The step's name as it is written in events and the library's serialised events.
     #[must_use]
     pub fn name(self) -> &'static str {
@@ -94,6 +113,17 @@ pub struct ProgressEvent {
     /// The run's total, in the same units as `run_done`. The same number on every event of a run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_total: Option<u64>,
+    /// An estimate of the seconds the run still needs: the time spent so far, scaled by the share of the run still to
+    /// do (`run_total - run_done`). Absent until the run has been going for [`MIN_ELAPSED_MS`] and has done
+    /// [`MIN_RUN_DONE`] of [`RUN_TOTAL`]. It is a straight-line estimate, so it moves when the phases differ in speed
+    /// (the bar's weights are estimates too), and a resumed run that keeps most blocks reads too long until the
+    /// blocks it must build begin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds_left: Option<u64>,
+    /// `seconds_left` in whole minutes, rounded up: 61 seconds left is 2 minutes left, so the text never promises an
+    /// earlier end than the estimate does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes_left: Option<u64>,
 }
 
 impl ProgressEvent {
@@ -113,6 +143,8 @@ impl ProgressEvent {
             phase_total: None,
             run_done: None,
             run_total: None,
+            seconds_left: None,
+            minutes_left: None,
         }
     }
 
@@ -141,6 +173,8 @@ impl ProgressEvent {
             phase_total: self.phase_total,
             run_done: self.run_done,
             run_total: self.run_total,
+            seconds_left: self.seconds_left,
+            minutes_left: self.minutes_left,
         })
     }
 
@@ -163,6 +197,25 @@ const PACK_SHARE: u64 = 500;
 const TERRAIN_WEIGHT: u64 = 3;
 const OBJECTS_WEIGHT: u64 = 4;
 const TREES_WEIGHT: u64 = 3;
+/// The run must have been going this long (milliseconds) before it names a time left: earlier the rate is noise.
+pub const MIN_ELAPSED_MS: u64 = 3_000;
+/// The run must have done this much of [`RUN_TOTAL`] (2 percent) before it names a time left.
+pub const MIN_RUN_DONE: u64 = 200;
+
+/// The seconds a run still needs after `elapsed_ms` of work that got it to `run_done` of `run_total`, at the rate it
+/// has had so far; `None` while the run is too young to say (see [`MIN_ELAPSED_MS`], [`MIN_RUN_DONE`]). Rounded up
+/// to whole seconds, `Some(0)` when the run is done.
+#[must_use]
+pub fn seconds_left(elapsed_ms: u64, run_done: u64, run_total: u64) -> Option<u64> {
+    if run_total == 0 || run_done >= run_total {
+        return Some(0);
+    }
+    if elapsed_ms < MIN_ELAPSED_MS || run_done < MIN_RUN_DONE {
+        return None;
+    }
+    let left_ms = u128::from(elapsed_ms) * u128::from(run_total - run_done) / u128::from(run_done);
+    u64::try_from(left_ms.div_ceil(1000)).ok()
+}
 
 #[derive(Debug, Clone)]
 struct Phase {
@@ -186,6 +239,9 @@ pub(crate) struct RunTracker {
     levels: Vec<u32>,
     run_done: u64,
     phase_done: u64,
+    started: std::time::Instant,
+    /// A fixed elapsed time in milliseconds, for tests; the clock otherwise.
+    elapsed_ms: Option<u64>,
 }
 
 impl RunTracker {
@@ -202,6 +258,8 @@ impl RunTracker {
             levels: Vec::new(),
             run_done: 0,
             phase_done: 0,
+            started: std::time::Instant::now(),
+            elapsed_ms: None,
         }
     }
 
@@ -278,6 +336,11 @@ impl RunTracker {
         event.phase_total = Some(phase.width);
         event.run_done = Some(self.run_done);
         event.run_total = Some(RUN_TOTAL);
+        let elapsed = self.elapsed_ms.unwrap_or_else(|| {
+            u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+        });
+        event.seconds_left = seconds_left(elapsed, self.run_done, RUN_TOTAL);
+        event.minutes_left = event.seconds_left.map(|s| s.div_ceil(60));
         event
     }
 
@@ -401,7 +464,7 @@ impl CancelToken {
 
 #[cfg(test)]
 mod tests {
-    use super::{CancelToken, ProgressEvent, Step};
+    use super::{CancelToken, ProgressEvent, RunTracker, Step, seconds_left};
     use lodwright_testkit::{covers, ids};
 
     #[test]
@@ -459,5 +522,89 @@ mod tests {
     fn a_step_without_blocks_has_no_events_line_even_with_counts() {
         assert_eq!(finished(Step::Manifest, 4).block_line(), None);
         assert_eq!(finished(Step::ReadPlugins, 4).block_line(), None);
+    }
+
+    #[test]
+    fn phase_ids_are_stable() {
+        covers(&[ids::contract::events::PHASE_IDS]);
+        let ids: Vec<&str> = Step::ALL.iter().map(|s| s.name()).collect();
+        assert_eq!(
+            ids,
+            [
+                "read_plugins",
+                "terrain",
+                "objects",
+                "trees",
+                "pack",
+                "manifest"
+            ]
+        );
+        for step in Step::ALL {
+            assert_eq!(Step::from_name(step.name()), Some(step));
+            let json = serde_json::to_string(&step).unwrap();
+            assert_eq!(
+                json,
+                format!("\"{}\"", step.name()),
+                "the serialised step is its id"
+            );
+        }
+        assert_eq!(Step::from_name("water"), None);
+    }
+
+    #[test]
+    fn no_time_is_named_before_three_seconds_and_two_percent_of_the_run() {
+        assert_eq!(seconds_left(2_999, 5_000, 10_000), None);
+        assert_eq!(seconds_left(10_000, 199, 10_000), None);
+        assert_eq!(seconds_left(3_000, 200, 10_000), Some(147));
+    }
+
+    #[test]
+    fn the_time_left_follows_the_rate_so_far_and_rounds_up() {
+        covers(&[ids::contract::events::MINUTES_LEFT]);
+        assert_eq!(seconds_left(60_000, 5_000, 10_000), Some(60));
+        assert_eq!(seconds_left(60_000, 7_500, 10_000), Some(20));
+        assert_eq!(
+            seconds_left(1_001, 10_000, 10_000),
+            Some(0),
+            "a finished run has none left"
+        );
+        // 10 s for a third: 20 s left; 10.001 s rounds the milliseconds up
+        assert_eq!(seconds_left(10_001, 3_334, 10_000), Some(20));
+    }
+
+    #[test]
+    fn events_carry_the_seconds_left_and_the_minutes_left_rounded_up() {
+        covers(&[ids::contract::events::MINUTES_LEFT]);
+        let mut run = RunTracker::new();
+        run.plan(&["W"], Some(&[32]), false, false, false);
+        run.elapsed_ms = Some(1_000);
+        let early = run.block(Step::Terrain, "W", 32, 1, 4, false);
+        assert_eq!((early.seconds_left, early.minutes_left), (None, None));
+        run.elapsed_ms = Some(30_000);
+        let mid = run.block(Step::Terrain, "W", 32, 4, 4, false);
+        let (done, total) = (mid.run_done.unwrap(), mid.run_total.unwrap());
+        let seconds = mid.seconds_left.unwrap();
+        assert_eq!(
+            seconds,
+            30_000 * (total - done) / done / 1000
+                + u64::from(30_000 * (total - done) % (done * 1000) != 0)
+        );
+        assert_eq!(mid.minutes_left, Some(seconds.div_ceil(60)));
+        let line = mid.clone();
+        let json = serde_json::to_string(&line).unwrap();
+        assert!(json.contains("\"seconds_left\"") && json.contains("\"minutes_left\""));
+        let block = ProgressEvent {
+            level: Some(32),
+            done: Some(4),
+            total: Some(4),
+            ..mid
+        }
+        .block_line()
+        .unwrap()
+        .to_line();
+        assert!(
+            block.contains("\"minutes_left\""),
+            "the events line carries the estimate: {block}"
+        );
     }
 }

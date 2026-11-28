@@ -94,3 +94,15 @@ id = "documents_on_stdout"
 title = "With --json the result or the error document goes to stdout, never to stderr, and holds no data path or plugin content"
 status = "implemented"
 evidence = ["crates/lodwright-cli/src/failure.rs"]
+
+[[item]]
+id = "plan_estimate"
+title = "lodwright plan --json carries an estimate of the terrain output size in bytes and an expected duration, from the plan's blocks and documented constants"
+status = "implemented"
+evidence = ["crates/lodwright-contract/src/plan.rs"]
+
+[[item]]
+id = "reserved_far_view_settings"
+title = "far_view.view_distance and far_view.far_plants are accepted, checked and marked reserved in the defaults; they change no byte and no digest"
+status = "implemented"
+evidence = ["crates/lodwright-contract/src/request.rs"]

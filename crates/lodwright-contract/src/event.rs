@@ -62,6 +62,13 @@ pub enum Event {
         /// The run's total, in the units of `run_done`; the same on every line of a run.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         run_total: Option<u64>,
+        /// An estimate of the seconds the run still needs, from the time spent and the run's progress. Absent until
+        /// the run has been going long enough (3 seconds and 2 percent) to say anything.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seconds_left: Option<u64>,
+        /// `seconds_left` in whole minutes, rounded up (a run with 61 seconds left has 2 minutes left).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        minutes_left: Option<u64>,
     },
 }
 
@@ -98,6 +105,8 @@ mod tests {
             phase_total: None,
             run_done: None,
             run_total: None,
+            seconds_left: None,
+            minutes_left: None,
         }
         .to_line();
         assert_eq!(
@@ -143,6 +152,8 @@ mod tests {
                 phase_total: None,
                 run_done: None,
                 run_total: None,
+                seconds_left: None,
+                minutes_left: None,
             }
         );
     }
@@ -186,6 +197,8 @@ mod tests {
                 phase_total: None,
                 run_done: None,
                 run_total: None,
+                seconds_left: None,
+                minutes_left: None,
             }
         );
     }

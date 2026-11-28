@@ -164,6 +164,136 @@ pub struct PlannedBlock {
     pub mips: u32,
 }
 
+/// What one planned block costs to write: the numbers of the plan that decide its size and its work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BlockCost {
+    /// Vertices of the block mesh.
+    pub vertices: u64,
+    /// Triangles of the block mesh.
+    pub triangles: u64,
+    /// Edge of the diffuse map in pixels.
+    pub diffuse_size: u32,
+    /// Edge of the normal map in pixels.
+    pub normal_size: u32,
+}
+
+/// Bytes a vertex takes in a block's mesh file: position, normal, UV, colour and tangent space, rounded up.
+pub const MESH_BYTES_PER_VERTEX: u64 = 64;
+/// Bytes a triangle takes in a block's mesh file: three 16-bit indices.
+pub const MESH_BYTES_PER_TRIANGLE: u64 = 6;
+/// Bytes a block's mesh file takes besides its vertices and triangles: the file's header, strings and blocks.
+pub const MESH_BYTES_FIXED: u64 = 2_048;
+/// Bytes of a `DDS` file's header.
+pub const DDS_HEADER_BYTES: u64 = 128;
+/// CPU seconds to plan one thousand vertices of a block (the terrain planner's work).
+pub const CPU_SECONDS_PER_THOUSAND_VERTICES: f64 = 0.05;
+/// CPU seconds to compose and compress one million pixels of a texture.
+pub const CPU_SECONDS_PER_MEGAPIXEL: f64 = 1.5;
+/// Seconds per world that do not use more than one thread: the land tiles, the shipped-tile plan, the settings file.
+pub const SERIAL_SECONDS_PER_WORLD: f64 = 20.0;
+/// Seconds of a run that do not depend on the worlds: reading the plugins and the archives, and writing the manifest.
+pub const SERIAL_SECONDS_PER_RUN: f64 = 10.0;
+/// Share of the threads that do useful work on average, in percent: the workers share memory bandwidth and the disk.
+pub const PARALLEL_EFFICIENCY_PERCENT: u64 = 70;
+/// What the objects, trees and pack steps add to the time of the terrain, in percent. The measured runs of
+/// `docs/performance.md` spend 15 to 36 percent beyond the terrain blocks; this takes the high end and some more.
+pub const OTHER_STEPS_PERCENT: u64 = 40;
+
+/// What a run is expected to write and to take, from the plan. **An estimate**, made to err on the long and large
+/// side: the constants above are round figures read from the measured runs of `docs/performance.md`, not a model of
+/// the machine, and the plan only knows the terrain.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Estimate {
+    /// Bytes of the terrain files (meshes, diffuse and normal maps) the run writes. The textures are counted exactly
+    /// (BC1 with every mip level); the meshes are counted by [`MESH_BYTES_PER_VERTEX`] and its neighbours. The
+    /// settings file, object LOD, tree LOD and the manifest are not counted: the plan does not know them.
+    pub output_bytes: u64,
+    /// The seconds the run is expected to take with `threads` workers, terrain plus an allowance
+    /// ([`OTHER_STEPS_PERCENT`]) for the steps the plan does not know.
+    pub expected_seconds: u64,
+    /// CPU seconds of the parallel work, the part `threads` divides.
+    pub cpu_seconds: u64,
+    /// Seconds of the work one thread does alone.
+    pub serial_seconds: u64,
+    /// The worker threads the duration assumes.
+    pub threads: u32,
+    /// What the figures cover: `terrain` for now. A reader must not read them as the size of the whole output.
+    pub covers: Vec<String>,
+}
+
+/// Size of a BC1 `DDS` file of `size` x `size` pixels with every mip level down to 1 x 1.
+#[must_use]
+pub fn bc1_file_bytes(size: u32) -> u64 {
+    let mut total = DDS_HEADER_BYTES;
+    let mut edge = u64::from(size.max(1));
+    loop {
+        let blocks = edge.div_ceil(4);
+        total += blocks * blocks * 8;
+        if edge == 1 {
+            return total;
+        }
+        edge /= 2;
+    }
+}
+
+impl Estimate {
+    /// The estimate for `blocks` of one world, with `threads` workers (at least 1).
+    #[must_use]
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    pub fn of_blocks(blocks: &[BlockCost], threads: u32) -> Self {
+        let mut bytes = 0_u64;
+        let mut cpu = 0.0_f64;
+        for b in blocks {
+            bytes += MESH_BYTES_FIXED
+                + b.vertices * MESH_BYTES_PER_VERTEX
+                + b.triangles * MESH_BYTES_PER_TRIANGLE
+                + bc1_file_bytes(b.diffuse_size)
+                + bc1_file_bytes(b.normal_size);
+            let pixels = u64::from(b.diffuse_size).pow(2) + u64::from(b.normal_size).pow(2);
+            cpu += b.vertices as f64 / 1000.0 * CPU_SECONDS_PER_THOUSAND_VERTICES
+                + pixels as f64 / 1e6 * CPU_SECONDS_PER_MEGAPIXEL;
+        }
+        Self::with_times(
+            bytes,
+            cpu.ceil() as u64,
+            SERIAL_SECONDS_PER_WORLD.ceil() as u64,
+            threads,
+        )
+    }
+
+    /// The estimate of a run of `parts` (one per world): sizes and work add up, the run's own serial time is added
+    /// once.
+    #[must_use]
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub fn combine(parts: &[Self], threads: u32) -> Self {
+        Self::with_times(
+            parts.iter().map(|p| p.output_bytes).sum(),
+            parts.iter().map(|p| p.cpu_seconds).sum(),
+            parts.iter().map(|p| p.serial_seconds).sum::<u64>()
+                + SERIAL_SECONDS_PER_RUN.ceil() as u64,
+            threads,
+        )
+    }
+
+    fn with_times(output_bytes: u64, cpu_seconds: u64, serial_seconds: u64, threads: u32) -> Self {
+        let threads = threads.max(1);
+        let parallel = cpu_seconds * 100 / (u64::from(threads) * PARALLEL_EFFICIENCY_PERCENT);
+        let terrain = serial_seconds + parallel.max(u64::from(cpu_seconds > 0));
+        Self {
+            output_bytes,
+            expected_seconds: (terrain * (100 + OTHER_STEPS_PERCENT)).div_ceil(100),
+            cpu_seconds,
+            serial_seconds,
+            threads,
+            covers: vec!["terrain".to_owned()],
+        }
+    }
+}
+
 /// The plan of one world.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct WorldPlan {
@@ -185,6 +315,9 @@ pub struct WorldPlan {
     /// The blocks; present only when asked for with `--blocks`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocks: Option<Vec<PlannedBlock>>,
+    /// What this world is expected to write and take (see [`Estimate`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimate: Option<Estimate>,
 }
 
 /// Plan v1. It holds numbers and relative output names only: no game content, no absolute path from the data
@@ -210,6 +343,9 @@ pub struct Plan {
     /// Human-readable remarks.
     #[serde(default)]
     pub warnings: Vec<String>,
+    /// What the whole plan is expected to write and take (see [`Estimate`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimate: Option<Estimate>,
 }
 
 /// Round an error in world units to three decimals, as the documents print it.
@@ -220,7 +356,8 @@ pub fn round_error(value: f32) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Capabilities, round_error};
+    use super::{BlockCost, Capabilities, Estimate, bc1_file_bytes, round_error};
+    use lodwright_testkit::{covers, ids};
 
     #[test]
     fn every_capability_is_missing_today() {
@@ -313,5 +450,78 @@ mod tests {
     fn errors_round_to_three_decimals() {
         assert!((round_error(1.234_56) - 1.235).abs() < 1e-12);
         assert!((round_error(0.0)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_bc1_file_is_its_header_plus_eight_bytes_per_four_by_four_block_of_every_mip() {
+        // 4 x 4: one block, then 2 x 2 and 1 x 1 each take one block
+        assert_eq!(bc1_file_bytes(4), 128 + 3 * 8);
+        // 8 x 8: 4 blocks, then 1 each for 4, 2 and 1
+        assert_eq!(bc1_file_bytes(8), 128 + (4 + 1 + 1 + 1) * 8);
+        // 256 x 256: 4096 + 1024 + 256 + 64 + 16 + 4 blocks, then 1 each for 4, 2 and 1
+        assert_eq!(
+            bc1_file_bytes(256),
+            128 + (4096 + 1024 + 256 + 64 + 16 + 4 + 3) * 8
+        );
+    }
+
+    fn block() -> BlockCost {
+        BlockCost {
+            vertices: 1000,
+            triangles: 1800,
+            diffuse_size: 256,
+            normal_size: 128,
+        }
+    }
+
+    #[test]
+    fn the_size_of_a_block_adds_its_mesh_and_both_textures() {
+        covers(&[ids::contract::documents::PLAN_ESTIMATE]);
+        let e = Estimate::of_blocks(&[block()], 1);
+        let want = 2_048 + 1000 * 64 + 1800 * 6 + bc1_file_bytes(256) + bc1_file_bytes(128);
+        assert_eq!(e.output_bytes, want);
+        assert_eq!(e.covers, ["terrain"]);
+    }
+
+    #[test]
+    fn more_threads_shorten_the_parallel_work_and_never_the_serial_work() {
+        covers(&[ids::contract::documents::PLAN_ESTIMATE]);
+        let blocks = vec![block(); 2000];
+        let one = Estimate::of_blocks(&blocks, 1);
+        let eight = Estimate::of_blocks(&blocks, 8);
+        assert_eq!(
+            (one.cpu_seconds, one.serial_seconds),
+            (eight.cpu_seconds, eight.serial_seconds)
+        );
+        assert!(eight.expected_seconds < one.expected_seconds);
+        assert!(
+            eight.expected_seconds > eight.serial_seconds,
+            "the allowance and the parallel part come on top"
+        );
+        assert_eq!(
+            Estimate::of_blocks(&blocks, 0).threads,
+            1,
+            "no threads means one"
+        );
+    }
+
+    #[test]
+    fn an_empty_plan_has_no_bytes_and_only_the_serial_time() {
+        let e = Estimate::of_blocks(&[], 4);
+        assert_eq!((e.output_bytes, e.cpu_seconds), (0, 0));
+        assert_eq!(e.expected_seconds, 28);
+    }
+
+    #[test]
+    fn a_plan_of_two_worlds_adds_their_sizes_and_work_and_counts_the_run_overhead_once() {
+        let a = Estimate::of_blocks(&[block(); 100], 4);
+        let b = Estimate::of_blocks(&[block(); 300], 4);
+        let both = Estimate::combine(&[a.clone(), b.clone()], 4);
+        assert_eq!(both.output_bytes, a.output_bytes + b.output_bytes);
+        assert_eq!(both.cpu_seconds, a.cpu_seconds + b.cpu_seconds);
+        assert_eq!(
+            both.serial_seconds,
+            a.serial_seconds + b.serial_seconds + 10
+        );
     }
 }

@@ -4,12 +4,12 @@ Generated on main by tally from `catalogue/` (docs/TESTING.md, "Feature catalogu
 
 | | Built | Has a test | Tested on some OSes | Tested on all OSes | Not built yet | Needs the game to test | Not needed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Total** | 184/193 | 178 | 178 | 175 | 9 | 2 | 3 |
+| **Total** | 189/198 | 182 | 182 | 179 | 9 | 2 | 3 |
 | **Command line** | 9/9 | 9 | 9 | 9 | 0 | 0 | 0 |
 | Commands (`cli.commands`) | 9/9 | 9 | 9 | 9 | 0 | 0 | 0 |
-| **Contracts and events** | 19/19 | 19 | 19 | 19 | 0 | 0 | 0 |
-| JSON documents (`contract.documents`) | 15/15 | 15 | 15 | 15 | 0 | 0 | 0 |
-| Progress events (`contract.events`) | 4/4 | 4 | 4 | 4 | 0 | 0 | 0 |
+| **Contracts and events** | 23/23 | 22 | 22 | 22 | 0 | 0 | 0 |
+| JSON documents (`contract.documents`) | 17/17 | 16 | 16 | 16 | 0 | 0 | 0 |
+| Progress events (`contract.events`) | 6/6 | 6 | 6 | 6 | 0 | 0 | 0 |
 | **File formats** | 19/19 | 19 | 19 | 19 | 0 | 0 | 0 |
 | Meshes and textures (`formats.meshes_and_images`) | 9/9 | 9 | 9 | 9 | 0 | 0 | 0 |
 | Plugins and archives (`formats.plugins`) | 10/10 | 10 | 10 | 10 | 0 | 0 | 0 |
@@ -28,8 +28,8 @@ Generated on main by tally from `catalogue/` (docs/TESTING.md, "Feature catalogu
 | Terrain textures and settings (`terrain.textures`) | 10/10 | 10 | 10 | 10 | 0 | 0 | 0 |
 | Far water (`terrain.water`) | 7/8 | 7 | 7 | 7 | 1 | 0 | 0 |
 | Worlds and land (`terrain.worlds`) | 11/11 | 11 | 11 | 11 | 0 | 0 | 0 |
-| **Tree LOD** | 8/8 | 7 | 7 | 7 | 0 | 0 | 0 |
-| Tree LOD (`trees.lod`) | 8/8 | 7 | 7 | 7 | 0 | 0 | 0 |
+| **Tree LOD** | 9/9 | 8 | 8 | 8 | 0 | 0 | 0 |
+| Tree LOD (`trees.lod`) | 9/9 | 8 | 8 | 8 | 0 | 0 | 0 |
 | **Verify and measure** | 16/16 | 14 | 14 | 14 | 0 | 2 | 1 |
 | Verifying a folder (`verify.folder`) | 11/11 | 11 | 11 | 11 | 0 | 0 | 0 |
 | Bands and landmarks (`verify.measure`) | 5/5 | 3 | 3 | 3 | 0 | 2 | 1 |
@@ -67,6 +67,8 @@ Generated on main by tally from `catalogue/` (docs/TESTING.md, "Feature catalogu
 | The verify document names its contract and version and reads back | `contract.documents.verify_document` | tested on all OSes | `crates/lodwright-contract/src/verify.rs::a_new_report_names_its_contract_and_version`, `crates/lodwright-contract/src/verify.rs::a_report_without_differences_reads_back`, `crates/lodwright-contract/tests/contract.rs::the_verify_document_equals_its_golden_file` |
 | lodwright defaults --json lists every request option with its default, range, tier and the release that added it, read from the code that applies them | `contract.documents.defaults_document` | tested on all OSes | `crates/lodwright-api/src/defaults.rs::every_default_is_the_one_the_request_and_the_terrain_settings_use`, `crates/lodwright-api/src/defaults.rs::every_range_is_the_one_validate_checks`, `crates/lodwright-api/src/defaults.rs::the_options_are_tiered_and_dated`, `crates/lodwright-cli/tests/contract_cli.rs::defaults_prints_every_request_option_with_its_default_and_range` |
 | With --json the result or the error document goes to stdout, never to stderr, and holds no data path or plugin content | `contract.documents.documents_on_stdout` | tested on all OSes | `crates/lodwright-cli/tests/contract_cli.rs::a_failure_with_json_prints_the_error_document_on_stdout_and_no_data_path`, `crates/lodwright-cli/tests/contract_cli.rs::generate_without_json_puts_the_reason_on_stderr_and_the_document_on_stdout`, `crates/lodwright-cli/tests/contract_cli.rs::no_output_contains_a_data_path_or_plugin_content`, `crates/lodwright-cli/tests/contract_cli.rs::result_and_error_documents_reach_stdout_and_never_stderr_in_the_real_binary` |
+| lodwright plan --json carries an estimate of the terrain output size in bytes and an expected duration, from the plan's blocks and documented constants | `contract.documents.plan_estimate` | tested on all OSes | `crates/lodwright-contract/src/plan.rs::more_threads_shorten_the_parallel_work_and_never_the_serial_work`, `crates/lodwright-contract/src/plan.rs::the_size_of_a_block_adds_its_mesh_and_both_textures` |
+| far_view.view_distance and far_view.far_plants are accepted, checked and marked reserved in the defaults; they change no byte and no digest | `contract.documents.reserved_far_view_settings` | built |  |
 
 ### Progress events (`contract.events`)
 
@@ -76,6 +78,8 @@ Generated on main by tally from `catalogue/` (docs/TESTING.md, "Feature catalogu
 | A block line names its kind (terrain, objects, trees); a line without one is a terrain block | `contract.events.event_kind` | tested on all OSes | `crates/lodwright-contract/src/event.rs::a_line_without_a_kind_reads_as_before_and_a_line_with_one_reads_its_kind` |
 | Every event carries run-wide numbers: run_total is 10000 and run_done never decreases | `contract.events.run_wide_progress` | tested on all OSes | `crates/lodwright-api/tests/generate.rs::every_event_of_a_run_carries_the_run_numbers_and_the_run_total_never_goes_back`, `crates/lodwright-cli/tests/events.rs::a_recorded_run_with_terrain_objects_and_trees_has_a_run_number_that_never_goes_back`, `crates/lodwright-cli/tests/events.rs::the_events_file_lines_carry_the_same_run_numbers_as_the_callback` |
 | The library reports each step and block through a Progress callback and stops at a cancel token | `contract.events.library_progress_and_cancel` | tested on all OSes | `crates/lodwright-api/src/progress.rs::a_clone_of_a_token_sees_the_cancel`, `crates/lodwright-api/src/progress.rs::a_finished_block_of_each_step_renders_the_events_line_with_its_kind`, `crates/lodwright-api/tests/generate.rs::a_cancel_between_the_terrain_step_and_a_later_step_is_cancelled`, `crates/lodwright-api/tests/generate.rs::progress_starts_each_step_and_counts_every_terrain_block` |
+| Events carry seconds_left and minutes_left (rounded up) from the run's elapsed time and progress, once the run is 3 seconds and 2 percent in | `contract.events.minutes_left` | tested on all OSes | `crates/lodwright-api/src/progress.rs::events_carry_the_seconds_left_and_the_minutes_left_rounded_up`, `crates/lodwright-api/src/progress.rs::the_time_left_follows_the_rate_so_far_and_rounds_up` |
+| The phase identifiers read_plugins, terrain, objects, trees, pack and manifest are stable | `contract.events.phase_ids` | tested on all OSes | `crates/lodwright-api/src/progress.rs::phase_ids_are_stable` |
 
 ### Meshes and textures (`formats.meshes_and_images`)
 
@@ -302,6 +306,7 @@ Generated on main by tally from `catalogue/` (docs/TESTING.md, "Feature catalogu
 | A DLC4 world uses the swamp atlas; a world without billboards writes nothing | `trees.lod.swamp_atlas` | tested on all OSes | `crates/lodwright-gen/src/trees.rs::a_dlc4_world_uses_the_swamp_atlas_and_a_world_without_billboards_writes_nothing` |
 | The settings file overrides the bounds only for the sizes it states | `trees.lod.settings_bounds` | tested on all OSes | `crates/lodwright-gen/src/trees.rs::the_settings_file_overrides_the_bounds_only_for_sizes_it_states` |
 | The order of trees inside a block is the game's own | `trees.lod.tree_order_in_block` | built |  |
+| trees.density keeps a fixed subset of the trees by form id, hides the rest in their blocks, and at 1 changes no file | `trees.lod.tree_density` | tested on all OSes | `crates/lodwright-core/src/trees.rs::a_density_of_one_changes_no_tree_and_zero_hides_every_tree`, `crates/lodwright-core/src/trees.rs::thinning_keeps_the_blocks_and_leaves_hidden_and_fallen_references_alone` |
 
 ### Verifying a folder (`verify.folder`)
 

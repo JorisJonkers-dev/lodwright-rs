@@ -4,12 +4,12 @@
   "repo": "lodwright-rs",
   "results": true,
   "totals": {
-    "total": 193,
+    "total": 198,
     "missing": 9,
-    "implemented": 184,
-    "tagged": 178,
-    "passing": 178,
-    "covered": 175,
+    "implemented": 189,
+    "tagged": 182,
+    "passing": 182,
+    "covered": 179,
     "gated": 2,
     "not_applicable": 0,
     "deferred": 3
@@ -17,12 +17,12 @@
   "headline": {
     "title": "All areas",
     "counts": {
-      "total": 193,
+      "total": 198,
       "missing": 9,
-      "implemented": 184,
-      "tagged": 178,
-      "passing": 178,
-      "covered": 175,
+      "implemented": 189,
+      "tagged": 182,
+      "passing": 182,
+      "covered": 179,
       "gated": 2,
       "not_applicable": 0,
       "deferred": 3
@@ -216,12 +216,12 @@
       "id": "contract",
       "title": "Contracts and events",
       "counts": {
-        "total": 19,
+        "total": 23,
         "missing": 0,
-        "implemented": 19,
-        "tagged": 19,
-        "passing": 19,
-        "covered": 19,
+        "implemented": 23,
+        "tagged": 22,
+        "passing": 22,
+        "covered": 22,
         "gated": 0,
         "not_applicable": 0,
         "deferred": 0
@@ -232,12 +232,12 @@
           "title": "JSON documents",
           "origin": "ours",
           "counts": {
-            "total": 15,
+            "total": 17,
             "missing": 0,
-            "implemented": 15,
-            "tagged": 15,
-            "passing": 15,
-            "covered": 15,
+            "implemented": 17,
+            "tagged": 16,
+            "passing": 16,
+            "covered": 16,
             "gated": 0,
             "not_applicable": 0,
             "deferred": 0
@@ -487,6 +487,28 @@
                 "macos": true,
                 "windows": true
               }
+            },
+            {
+              "id": "contract.documents.plan_estimate",
+              "title": "lodwright plan --json carries an estimate of the terrain output size in bytes and an expected duration, from the plan's blocks and documented constants",
+              "origin": "ours",
+              "state": "covered",
+              "tests": [
+                "crates/lodwright-contract/src/plan.rs::more_threads_shorten_the_parallel_work_and_never_the_serial_work",
+                "crates/lodwright-contract/src/plan.rs::the_size_of_a_block_adds_its_mesh_and_both_textures"
+              ],
+              "platforms": {
+                "linux": true,
+                "macos": true,
+                "windows": true
+              }
+            },
+            {
+              "id": "contract.documents.reserved_far_view_settings",
+              "title": "far_view.view_distance and far_view.far_plants are accepted, checked and marked reserved in the defaults; they change no byte and no digest",
+              "origin": "ours",
+              "state": "implemented",
+              "tests": []
             }
           ]
         },
@@ -495,12 +517,12 @@
           "title": "Progress events",
           "origin": "ours",
           "counts": {
-            "total": 4,
+            "total": 6,
             "missing": 0,
-            "implemented": 4,
-            "tagged": 4,
-            "passing": 4,
-            "covered": 4,
+            "implemented": 6,
+            "tagged": 6,
+            "passing": 6,
+            "covered": 6,
             "gated": 0,
             "not_applicable": 0,
             "deferred": 0
@@ -562,6 +584,35 @@
                 "crates/lodwright-api/src/progress.rs::a_finished_block_of_each_step_renders_the_events_line_with_its_kind",
                 "crates/lodwright-api/tests/generate.rs::a_cancel_between_the_terrain_step_and_a_later_step_is_cancelled",
                 "crates/lodwright-api/tests/generate.rs::progress_starts_each_step_and_counts_every_terrain_block"
+              ],
+              "platforms": {
+                "linux": true,
+                "macos": true,
+                "windows": true
+              }
+            },
+            {
+              "id": "contract.events.minutes_left",
+              "title": "Events carry seconds_left and minutes_left (rounded up) from the run's elapsed time and progress, once the run is 3 seconds and 2 percent in",
+              "origin": "ours",
+              "state": "covered",
+              "tests": [
+                "crates/lodwright-api/src/progress.rs::events_carry_the_seconds_left_and_the_minutes_left_rounded_up",
+                "crates/lodwright-api/src/progress.rs::the_time_left_follows_the_rate_so_far_and_rounds_up"
+              ],
+              "platforms": {
+                "linux": true,
+                "macos": true,
+                "windows": true
+              }
+            },
+            {
+              "id": "contract.events.phase_ids",
+              "title": "The phase identifiers read_plugins, terrain, objects, trees, pack and manifest are stable",
+              "origin": "ours",
+              "state": "covered",
+              "tests": [
+                "crates/lodwright-api/src/progress.rs::phase_ids_are_stable"
               ],
               "platforms": {
                 "linux": true,
@@ -3013,12 +3064,12 @@
       "id": "trees",
       "title": "Tree LOD",
       "counts": {
-        "total": 8,
+        "total": 9,
         "missing": 0,
-        "implemented": 8,
-        "tagged": 7,
-        "passing": 7,
-        "covered": 7,
+        "implemented": 9,
+        "tagged": 8,
+        "passing": 8,
+        "covered": 8,
         "gated": 0,
         "not_applicable": 0,
         "deferred": 0
@@ -3029,12 +3080,12 @@
           "title": "Tree LOD",
           "origin": "original",
           "counts": {
-            "total": 8,
+            "total": 9,
             "missing": 0,
-            "implemented": 8,
-            "tagged": 7,
-            "passing": 7,
-            "covered": 7,
+            "implemented": 9,
+            "tagged": 8,
+            "passing": 8,
+            "covered": 8,
             "gated": 0,
             "not_applicable": 0,
             "deferred": 0
@@ -3145,6 +3196,21 @@
               "origin": "original",
               "state": "implemented",
               "tests": []
+            },
+            {
+              "id": "trees.lod.tree_density",
+              "title": "trees.density keeps a fixed subset of the trees by form id, hides the rest in their blocks, and at 1 changes no file",
+              "origin": "original",
+              "state": "covered",
+              "tests": [
+                "crates/lodwright-core/src/trees.rs::a_density_of_one_changes_no_tree_and_zero_hides_every_tree",
+                "crates/lodwright-core/src/trees.rs::thinning_keeps_the_blocks_and_leaves_hidden_and_fallen_references_alone"
+              ],
+              "platforms": {
+                "linux": true,
+                "macos": true,
+                "windows": true
+              }
             }
           ]
         }

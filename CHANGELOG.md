@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/JorisJonkers-dev/lodwright-rs/compare/v0.21.0...v0.22.0) (2026-11-28)
+
+
+### Features
+
+* tree density, reserved far view settings, plan estimate, minutes left ([#444](https://github.com/JorisJonkers-dev/lodwright-rs/issues/444)) ([63155b7](https://github.com/JorisJonkers-dev/lodwright-rs/commit/63155b78cdd6f5ecf719040bb7904929d3034049))
+
 ## [0.21.0](https://github.com/JorisJonkers-dev/lodwright-rs/compare/v0.20.0...v0.21.0) (2026-11-27)
 
 

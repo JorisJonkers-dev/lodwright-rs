@@ -34,7 +34,8 @@ not change. A request document (`lodwright schema request`) is how a program dri
 
 Each [release](https://github.com/JorisJonkers-dev/lodwright-rs/releases/latest) attaches the binary for Linux
 x86-64 and for macOS (one universal binary), with `SHA256SUMS` and the contract schemas, and publishes an OCI package
-for Linux: `ghcr.io/jorisjonkers-dev/lodwright-rs:<version>-x86_64-unknown-linux-gnu`. Check it with
+per platform: `ghcr.io/jorisjonkers-dev/lodwright-rs:<version>-x86_64-unknown-linux-gnu`,
+`:<version>-x86_64-pc-windows-msvc` (a zip with `lodwright.exe`) and `:<version>-universal-apple-darwin`. Check one with
 `gh attestation verify oci://ghcr.io/jorisjonkers-dev/lodwright-rs:<version>-x86_64-unknown-linux-gnu --repo JorisJonkers-dev/lodwright-rs`
 (GitHub CLI 2.49 or newer and a login: run `gh auth login` or set `GH_TOKEN`, even though the package is public).
 

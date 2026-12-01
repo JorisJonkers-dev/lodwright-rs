@@ -48,7 +48,7 @@ fn pack_error(e: &PackError) -> Error {
     match e {
         PackError::ArchiveTooLarge { .. } | PackError::FileTooLarge { .. } => Error::new(
             "pack_too_large",
-            "the generated LOD does not fit one archive; generate without packing",
+            "a generated LOD file does not fit an archive; generate without packing",
         )
         .with_detail(e.to_string()),
         _ => Error::new("pack_failed", "the generated files could not be packed")
@@ -56,19 +56,67 @@ fn pack_error(e: &PackError) -> Error {
     }
 }
 
-/// Pack `files` (paths relative to `stage`) into `<ARCHIVE_BASE>.bsa` with a stub plugin and an empty `.override` marker
-/// beside it, remove the loose files and return the manifest entries of the three. The marker is written for every load
-/// order: without it the archive loses to an earlier archive that holds the same paths. The stub names `master` (the first plugin of the
-/// load order) with the size of its file, because the game opens a plugin's archives only when it has a master.
-/// `progress` gets the number of files read into the archive, so it reaches the total only when every file is in. At most one file and its compressed copy are held in memory.
+/// The most bytes of files one archive takes. The format addresses 4 GiB (`MAX_ARCHIVE_SIZE`), but archives past 2 GiB
+/// are known to fail in Fallout: New Vegas, whose loader reads sizes and offsets as signed 32-bit numbers. The budget
+/// stays below 2 GiB by a margin for the archive's records and names, and it counts files at their full size, so a
+/// compressed file always takes less than it was counted for.
+pub(crate) const ARCHIVE_BUDGET: u64 = (2 << 30) - (64 << 20);
+
+/// The name of the `n`th archive (from 0): `Lodwright LOD`, then `Lodwright LOD - 2`, `Lodwright LOD - 3` and so on.
+/// The game opens every `Data\<plugin>*.bsa` of a plugin (`fnv-archive-loading`), so the one stub plugin loads them all.
+pub(crate) fn archive_base(n: usize) -> String {
+    if n == 0 {
+        ARCHIVE_BASE.to_owned()
+    } else {
+        format!("{ARCHIVE_BASE} - {}", n + 1)
+    }
+}
+
+/// Splits `sources` into runs, in order, that each fit [`ARCHIVE_BUDGET`]; a file larger than the budget gets an
+/// archive of its own (the writer refuses it if it passes the format's own limits).
+fn split(sources: Vec<PackSource>, budget: u64) -> Vec<Vec<PackSource>> {
+    let mut parts: Vec<Vec<PackSource>> = Vec::new();
+    let mut size = 0_u64;
+    for source in sources {
+        let len = source.len;
+        match parts.last_mut() {
+            Some(part) if size.saturating_add(len) <= budget => part.push(source),
+            _ => {
+                parts.push(vec![source]);
+                size = 0;
+            }
+        }
+        size = size.saturating_add(len);
+    }
+    parts
+}
+
+/// Pack `files` (paths relative to `stage`) into `<ARCHIVE_BASE>.bsa`, and `<ARCHIVE_BASE> - 2.bsa` and so on when they
+/// do not fit one archive ([`ARCHIVE_BUDGET`]), with one stub plugin and an empty `.override` marker beside each
+/// archive; remove the loose files and return the manifest entries of what was written. The marker is written for
+/// every load order: without it the archive loses to an earlier archive that holds the same paths. The stub names
+/// `master` (the first plugin of the load order) with the size of its file, because the game opens a plugin's archives
+/// only when it has a master. `progress` gets the number of files read into the archives, so it reaches the total only
+/// when every file is in. At most one file and its compressed copy are held in memory.
 ///
 /// # Errors
-/// `output_failed` when a file cannot be read, written or removed; `pack_too_large` when the files do not fit one
+/// `output_failed` when a file cannot be read, written or removed; `pack_too_large` when a file does not fit an
 /// archive; `pack_failed` for any other refusal of the writer.
 pub(crate) fn pack_staging(
     stage: &Path,
     files: &[ManifestFile],
     master: (&str, u64),
+    progress: impl FnMut(u64, u64),
+) -> Result<Vec<ManifestFile>, Error> {
+    pack_staging_within(stage, files, master, ARCHIVE_BUDGET, progress)
+}
+
+/// [`pack_staging`] with the archive budget given, so a test can split small files.
+pub(crate) fn pack_staging_within(
+    stage: &Path,
+    files: &[ManifestFile],
+    master: (&str, u64),
+    budget: u64,
     mut progress: impl FnMut(u64, u64),
 ) -> Result<Vec<ManifestFile>, Error> {
     let names = PackedNames::new(ARCHIVE_BASE).map_err(|e| failed("bad archive name", e))?;
@@ -90,6 +138,49 @@ pub(crate) fn pack_staging(
             compress: compress(&file.path),
         });
     }
+    let write = |name: &str, bytes: &[u8]| {
+        lodwright_gen::write_output_file(stage, name, bytes)
+            .map(|r| ManifestFile {
+                path: r.path,
+                bytes: r.bytes,
+                digest: r.digest,
+            })
+            .map_err(|e| failed(&format!("cannot write {name}"), e))
+    };
+    let mut packed = Vec::new();
+    let mut done = 0;
+    for (n, part) in split(sources, budget).iter().enumerate() {
+        let part_names =
+            PackedNames::new(&archive_base(n)).map_err(|e| failed("bad archive name", e))?;
+        packed.push(write_archive(
+            stage,
+            &part_names.archive,
+            part,
+            &mut |_| {
+                done += 1;
+                progress(done, total);
+            },
+        )?);
+        // source: fnv-archive-loading
+        packed.push(write(&part_names.marker, b"")?);
+    }
+    packed.insert(1, write(&names.plugin, &stub_plugin(master.0, master.1))?);
+    // only now, with every archive on disk, do the loose files go
+    for file in &files {
+        std::fs::remove_file(stage.join(&file.path))
+            .map_err(|e| failed(&format!("cannot remove {} after packing it", file.path), e))?;
+    }
+    remove_empty_folders(stage);
+    Ok(packed)
+}
+
+/// Writes the archive `name` in `stage` from `sources`; `read_one` is told of every file read into it.
+fn write_archive(
+    stage: &Path,
+    name: &str,
+    sources: &[PackSource],
+    read_one: &mut dyn FnMut(usize),
+) -> Result<ManifestFile, Error> {
     // One file and its compressed copy are in memory at a time: compressed copies wait in a spool file beside the
     // archive until the index is written, the stored files are read again as their turn comes.
     let spool_path = stage.join(format!("{ARCHIVE_BASE}.spool"));
@@ -101,17 +192,15 @@ pub(crate) fn pack_staging(
         .open(&spool_path)
         .map_err(|e| failed("cannot make the pack spool", e))?;
     let mut refused = None;
-    let archive = lodwright_gen::write_output_stream(stage, &names.archive, |out| {
+    let archive = lodwright_gen::write_output_stream(stage, name, |out| {
         let mut out = std::io::BufWriter::with_capacity(1 << 20, out);
         // the writer reads every file once, as its turn comes: the count of files read is the progress
-        let mut done = 0;
         let mut read = |at: usize| {
             let data = std::fs::read(stage.join(&sources[at].path))?;
-            done += 1;
-            progress(done, total);
+            read_one(at);
             Ok(data)
         };
-        match pack::write_streamed(&sources, &mut read, &mut spool, &mut out) {
+        match pack::write_streamed(sources, &mut read, &mut spool, &mut out) {
             Ok(_) => std::io::Write::flush(&mut out),
             Err(e) => {
                 let message = e.to_string();
@@ -122,40 +211,16 @@ pub(crate) fn pack_staging(
     });
     drop(spool);
     let _ = std::fs::remove_file(&spool_path);
-    let archive = match (archive, refused) {
-        (_, Some(StreamError::Pack(e))) => return Err(pack_error(&e)),
-        (_, Some(e @ StreamError::Io { .. })) => {
-            return Err(failed("cannot pack the generated files", e));
-        }
-        (Err(e), None) => return Err(failed(&format!("cannot write {}", names.archive), e)),
-        (Ok(r), None) => ManifestFile {
+    match (archive, refused) {
+        (_, Some(StreamError::Pack(e))) => Err(pack_error(&e)),
+        (_, Some(e @ StreamError::Io { .. })) => Err(failed("cannot pack the generated files", e)),
+        (Err(e), None) => Err(failed(&format!("cannot write {name}"), e)),
+        (Ok(r), None) => Ok(ManifestFile {
             path: r.path,
             bytes: r.bytes,
             digest: r.digest,
-        },
-    };
-    let write = |name: &str, bytes: &[u8]| {
-        lodwright_gen::write_output_file(stage, name, bytes)
-            .map(|r| ManifestFile {
-                path: r.path,
-                bytes: r.bytes,
-                digest: r.digest,
-            })
-            .map_err(|e| failed(&format!("cannot write {name}"), e))
-    };
-    let packed = vec![
-        archive,
-        write(&names.plugin, &stub_plugin(master.0, master.1))?,
-        // source: fnv-archive-loading
-        write(&names.marker, b"")?,
-    ];
-    // only now, with the archive on disk, do the loose files go
-    for file in &files {
-        std::fs::remove_file(stage.join(&file.path))
-            .map_err(|e| failed(&format!("cannot remove {} after packing it", file.path), e))?;
+        }),
     }
-    remove_empty_folders(stage);
-    Ok(packed)
 }
 
 fn remove_empty_folders(dir: &Path) {
@@ -172,7 +237,11 @@ fn remove_empty_folders(dir: &Path) {
 
 #[cfg(test)]
 mod tests {
-    use super::{ARCHIVE_BASE, compress, is_packed, pack_staging};
+    use super::{
+        ARCHIVE_BASE, ARCHIVE_BUDGET, archive_base, compress, is_packed, pack_staging,
+        pack_staging_within, split,
+    };
+    use lodwright_assets::pack::{MAX_ARCHIVE_SIZE, PackSource};
     use lodwright_contract::ManifestFile;
     use lodwright_testkit::{covers, ids};
 
@@ -206,6 +275,115 @@ mod tests {
         ]));
         assert!(!is_packed(&[file("meshes/a.nif"), file("textures/a.dds")]));
         assert!(!is_packed(&[file("textures/inner.bsa")]));
+    }
+
+    fn source(path: &str, len: u64) -> PackSource {
+        PackSource {
+            path: path.into(),
+            len,
+            compress: false,
+        }
+    }
+
+    #[test]
+    fn the_budget_keeps_an_archive_under_two_gibibytes() {
+        const { assert!(ARCHIVE_BUDGET < 1 << 31) };
+        const { assert!(ARCHIVE_BUDGET < MAX_ARCHIVE_SIZE) };
+        assert_eq!(archive_base(0), "Lodwright LOD");
+        assert_eq!(archive_base(1), "Lodwright LOD - 2");
+        assert_eq!(archive_base(2), "Lodwright LOD - 3");
+    }
+
+    #[test]
+    fn files_are_split_in_order_into_archives_within_the_budget() {
+        let lens = |parts: &[Vec<PackSource>]| -> Vec<Vec<u64>> {
+            parts
+                .iter()
+                .map(|p| p.iter().map(|s| s.len).collect())
+                .collect()
+        };
+        let parts = split(
+            vec![
+                source("a/1", 4),
+                source("a/2", 5),
+                source("a/3", 1),
+                source("a/4", 7),
+                source("a/5", 20),
+            ],
+            10,
+        );
+        assert_eq!(lens(&parts), [vec![4, 5, 1], vec![7], vec![20]]);
+        assert_eq!(split(Vec::new(), 10).len(), 0);
+        // the owner's run: 9.6 GB of LOD becomes five archives of under 2 GiB each
+        let big: Vec<PackSource> = (0..9566)
+            .map(|i| source(&format!("a/{i}"), 1_000_000))
+            .collect();
+        let parts = split(big, ARCHIVE_BUDGET);
+        assert_eq!(parts.len(), 5);
+        assert!(
+            parts
+                .iter()
+                .all(|p| p.iter().map(|s| s.len).sum::<u64>() <= ARCHIVE_BUDGET)
+        );
+    }
+
+    #[test]
+    fn files_past_one_archive_go_into_more_archives_that_the_one_stub_loads() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/test-tmp")
+            .join(format!("lodwright-pack-split-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("meshes/a")).unwrap();
+        for name in ["x", "y", "z"] {
+            std::fs::write(dir.join(format!("meshes/a/{name}.nif")), b"mesh").unwrap();
+        }
+        let files = vec![
+            file("meshes/a/x.nif"),
+            file("meshes/a/y.nif"),
+            file("meshes/a/z.nif"),
+        ];
+        let mut seen = Vec::new();
+        let packed = pack_staging_within(&dir, &files, ("Island.esm", 5), 8, |done, of| {
+            seen.push((done, of));
+        })
+        .unwrap();
+        assert_eq!(seen, [(1, 3), (2, 3), (3, 3)]);
+        let names: Vec<&str> = packed.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Lodwright LOD.bsa",
+                "Lodwright LOD.esp",
+                "Lodwright LOD.override",
+                "Lodwright LOD - 2.bsa",
+                "Lodwright LOD - 2.override"
+            ]
+        );
+        assert!(is_packed(&packed));
+        let mut left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                "Lodwright LOD - 2.bsa",
+                "Lodwright LOD - 2.override",
+                "Lodwright LOD.bsa",
+                "Lodwright LOD.esp",
+                "Lodwright LOD.override"
+            ]
+        );
+        // the stub's name is the start of every archive's name: the game opens `Data\Lodwright LOD*.bsa` for it
+        assert!(
+            left.iter()
+                .filter(|n| std::path::Path::new(n.as_str())
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("bsa")))
+                .all(|n| n.starts_with("Lodwright LOD"))
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

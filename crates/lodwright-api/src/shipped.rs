@@ -126,11 +126,13 @@ pub(crate) fn plan<'a>(
                 .to_ascii_lowercase()
         })
         .collect();
-    // the packed output of an earlier run may be in the data folder too, and its stub is not among the plugins
-    let own = format!("{}.bsa", crate::pack::ARCHIVE_BASE).to_ascii_lowercase();
+    // the packed output of an earlier run may be in the data folder too (`Lodwright LOD.bsa`, and `Lodwright LOD - 2.bsa`
+    // and so on when it was split), and its stub is not among the plugins
+    let own = crate::pack::ARCHIVE_BASE.to_ascii_lowercase();
     let skip = Box::new(move |archive: &str| {
         let archive = archive.to_ascii_lowercase();
-        archive == own || others.iter().any(|stem| archive.starts_with(stem.as_str()))
+        archive.starts_with(own.as_str())
+            || others.iter().any(|stem| archive.starts_with(stem.as_str()))
     });
     let settings = layout::settings_path(world.name())
         .ok()

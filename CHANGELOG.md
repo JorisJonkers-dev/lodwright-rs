@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/JorisJonkers-dev/lodwright-rs/compare/v0.22.0...v0.22.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **pack:** split the packed LOD into archives under 2 GiB ([#449](https://github.com/JorisJonkers-dev/lodwright-rs/issues/449)) ([2a59a28](https://github.com/JorisJonkers-dev/lodwright-rs/commit/2a59a2847398c62426c1a1cc96980ffef1ea2f6e))
+
 ## [0.22.0](https://github.com/JorisJonkers-dev/lodwright-rs/compare/v0.21.0...v0.22.0) (2026-11-28)
 
 

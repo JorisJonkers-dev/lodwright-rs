@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.2](https://github.com/JorisJonkers-dev/lodwright-rs/compare/v0.22.1...v0.22.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** move serde_json to 1.0.157 for RUSTSEC-2026-0649, -0650 and -0659 ([#459](https://github.com/JorisJonkers-dev/lodwright-rs/issues/459)) ([6925d12](https://github.com/JorisJonkers-dev/lodwright-rs/commit/6925d121931a26c3382552c673b1ae923afdec01))
+* **deps:** update serde_json to 1.0.157 for RUSTSEC-2026-0649, -0650 and -0659 ([#460](https://github.com/JorisJonkers-dev/lodwright-rs/issues/460)) ([4f10d50](https://github.com/JorisJonkers-dev/lodwright-rs/commit/4f10d5017bda6632fa9344aed07932445f30f86a))
+
 ## [0.22.1](https://github.com/JorisJonkers-dev/lodwright-rs/compare/v0.22.0...v0.22.1) (2026-12-02)
 
 

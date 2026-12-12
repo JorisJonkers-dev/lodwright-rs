@@ -52,6 +52,8 @@ pub struct Worldspace {
     /// The cells that have a `LAND` record, with or without heights (a superset of the keys of `cells` for a world
     /// read from plugins).
     land_records: BTreeSet<(i32, i32)>,
+    /// The cells that have an exterior `CELL` record, with or without LAND.
+    cell_records: BTreeSet<(i32, i32)>,
 }
 
 /// The water of a cell as its CELL record states it.
@@ -281,6 +283,13 @@ impl Worldspace {
         (x, y)
     }
 
+    /// Whether the world has a record for cell (`x`, `y`): an exterior `CELL` or a `LAND` record.
+    #[must_use]
+    pub fn has_cell_record(&self, x: i32, y: i32) -> bool {
+        self.cell_records.contains(&(x, y))
+            || self.land_records.contains(&(x, y))
+    }
+
     /// The cells that have a `LAND` record, with or without heights.
     pub fn land_cells(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
         self.land_records
@@ -496,6 +505,7 @@ impl Worldspace {
             record: ResolvedRecord::default(),
             cell_min: None,
             land_records: BTreeSet::new(),
+            cell_records: BTreeSet::new(),
         }
     }
 
@@ -585,6 +595,7 @@ impl WorldIndex {
             record: entry.record.clone(),
             cell_min: None,
             land_records: BTreeSet::new(),
+            cell_records: BTreeSet::new(),
         };
         if inheritance == Inheritance::FlaggedDefaults {
             self.inherit_defaults(&mut world);
@@ -600,6 +611,7 @@ impl WorldIndex {
                 for &(x, y) in &source.cell_coords {
                     let (mx, my) = world.cell_min.unwrap_or((x, y));
                     world.cell_min = Some((mx.min(x), my.min(y)));
+                    world.cell_records.insert((x, y));
                 }
                 world
                     .land_records

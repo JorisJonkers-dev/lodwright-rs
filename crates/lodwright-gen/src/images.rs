@@ -15,6 +15,8 @@ use crate::diffuse::{LandTiles, Tile, blend};
 const CELL_UNITS: f32 = 4096.0;
 /// Colour of ground with no vertex colours (a neutral dry earth).
 const FALLBACK: [u8; 3] = [96, 88, 72];
+/// Colour of a cell without a LAND record in the game's own diffuse tiles (measured over 18 worlds).
+const ABSENT_CELL: [u8; 3] = [125, 126, 125];
 
 fn fill_gaps(samples: &[f32]) -> Vec<f32> {
     let valid: Vec<f32> = samples.iter().copied().filter(|v| !v.is_nan()).collect();
@@ -158,13 +160,15 @@ fn ground_color(
 ) -> [u8; 3] {
     let tint = vertex_color(world, cell, vx, vy);
     let Some(layers) = world.layers(cell.0, cell.1) else {
-        // a cell without layers is all default land texture
-        let ground = tiles.default_tile().map_or(FALLBACK, |t| {
-            t.sample((vx % 16.0) / 16.0, (vy % 16.0) / 16.0)
-        });
-        return tint.map_or(ground, |t| {
-            [0, 1, 2].map(|k| ((u16::from(ground[k]) * u16::from(t[k])) / 255) as u8)
-        });
+        // source: game-land-fill
+        // a cell with a CELL record and no LAND is the game's flat default land colour; a cell with no record at
+        // all is a flat grey
+        if !world.has_cell_record(cell.0, cell.1) {
+            return ABSENT_CELL;
+        }
+        return tiles
+            .default_tile()
+            .map_or(FALLBACK, |t| t.mean_color());
     };
     let s = stack(layers, vx, vy, tiles);
     let base = s.base.map_or(FALLBACK, |t| t.sample(s.u, s.v));

@@ -11,6 +11,7 @@
 use lodwright_core::worldspace::Worldspace;
 
 const CELL_UNITS: f32 = 4096.0;
+fn margin() -> f32 { std::env::var("LW_WATER_MARGIN").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0) }
 const CELL_INTERVALS: usize = 32;
 
 /// The water plane of one block, relative to the block origin.
@@ -93,7 +94,7 @@ pub(crate) fn water_mesh(
                         .flat_map(|y| (x0..=x0 + step).map(move |x| samples[y * span + x]))
                         .filter(|h| !h.is_nan())
                         .fold((0.0_f32, 0_u32), |(s, n), h| (s + h, n + 1));
-                    wet[qy * per_cell + qx] = n > 0 && sum / (n as f32) < height;
+                    wet[qy * per_cell + qx] = n > 0 && sum / (n as f32) < height - margin();
                 }
             }
             let rects = rectangles(&wet, per_cell);

@@ -28,6 +28,8 @@ pub struct LodExtent {
     pub width: u32,
     /// Highest terrain level: a quarter of the width, from 4 to 32.
     pub highest_level: u32,
+    /// `north_east` is the cell of `NAM9` (not the end of the land, which a declared extent beyond 128 cells gives).
+    pub from_corner: bool,
 }
 
 /// World units per cell edge.
@@ -160,9 +162,9 @@ impl Worldspace {
         let declared = (cell(b.max[0]), cell(b.max[1]));
         let data = self.bounds().map(|d| (d.max_x, d.max_y));
         let too_wide = declared.0 - sw.0 > 128 || declared.1 - sw.1 > 128;
-        let ne = match data {
-            Some(d) if too_wide => d,
-            _ => declared,
+        let (ne, from_corner) = match data {
+            Some(d) if too_wide => (d, false),
+            _ => (declared, true),
         };
         let across = (ne.0 - sw.0).max(ne.1 - sw.1).max(1);
         let width = u32::try_from(across).ok()?.next_power_of_two().max(4);
@@ -171,7 +173,38 @@ impl Worldspace {
             north_east: ne,
             width,
             highest_level: (width / 4).clamp(4, 32),
+            from_corner,
         })
+    }
+
+    /// The world as the LOD stage sees it: without outlying edges, and with every cell between the grid start and the
+    /// declared maximum corner that has no LAND filled in flat at the world's default land height, as the game's blocks
+    /// over such cells are (`game-lod-empty-cells`). A world without corners, without a default land height, or with
+    /// a declared extent beyond 128 cells (the main world) is only trimmed.
+    // source: game-lod-empty-cells
+    #[must_use]
+    pub fn lod_view(&self) -> Self {
+        let mut out = self.without_outliers();
+        let (Some(e), Some(height)) = (out.lod_extent(), out.record.default_land_height) else {
+            return out;
+        };
+        if !e.from_corner || !height.is_finite() {
+            return out;
+        }
+        // up to the maximum corner, but no further than the settings file's width reaches
+        let reach = i32::try_from(e.width).unwrap_or(i32::MAX) - 1;
+        let last = (
+            e.north_east.0.min(e.south_west.0.saturating_add(reach)),
+            e.north_east.1.min(e.south_west.1.saturating_add(reach)),
+        );
+        for x in e.south_west.0..=last.0 {
+            for y in e.south_west.1..=last.1 {
+                out.cells
+                    .entry((x, y))
+                    .or_insert_with(|| CellHeights::flat(height));
+            }
+        }
+        out
     }
 
     /// The same world with the corners `NAM0` and `NAM9` replaced (for worlds built from cells alone).
@@ -755,6 +788,37 @@ mod tests {
             Worldspace::from_cells(1, "W", [((0, 0), CellHeights::flat(1.0))]).lod_extent(),
             None
         );
+    }
+
+    #[test]
+    fn the_lod_view_fills_the_cells_between_the_corners_with_the_default_land_height() {
+        let u = 4096.0;
+        let mut world = Worldspace::from_cells(
+            1,
+            "W",
+            [
+                ((0, 0), CellHeights::flat(7.0)),
+                ((2, 1), CellHeights::flat(7.0)),
+            ],
+        )
+        .with_declared_bounds(crate::plugin::DeclaredBounds {
+            min: [0.0, 0.0],
+            max: [3.0 * u, 2.0 * u],
+        });
+        // no default land height: only trimmed
+        assert_eq!(world.lod_view().cell_count(), 2);
+        world.record.default_land_height = Some(1000.0);
+        let view = world.lod_view();
+        // cells 0..=3 by 0..=2
+        assert_eq!(view.cell_count(), 12);
+        assert_eq!(view.cell(0, 0), world.cell(0, 0));
+        assert_eq!(view.cell(3, 2), Some(&CellHeights::flat(1000.0)));
+        // a declared extent beyond 128 cells is not filled
+        world.record.bounds = Some(crate::plugin::DeclaredBounds {
+            min: [0.0, 0.0],
+            max: [300.0 * u, 2.0 * u],
+        });
+        assert_eq!(world.lod_view().cell_count(), 2);
     }
 
     #[test]

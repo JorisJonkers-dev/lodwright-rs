@@ -351,6 +351,45 @@ fn decode_masked(bytes: &[u8]) -> Result<Image> {
     Image::new(width, height, rgba)
 }
 
+/// Bytes of the magic, the header and the DX10 extension header.
+const DX10_DATA_AT: usize = HEADER_LEN + 20;
+
+/// The `DXGI_FORMAT` values of BC7 (`UNORM` and `UNORM_SRGB`), the one DX10 format the far-object resource mods ship.
+// source: dds-dx10-header
+const DXGI_BC7: [u32; 2] = [98, 99];
+
+/// Decode the largest level of a file with a DX10 extension header. Only BC7 is read; the game's own renderer cannot
+/// read such a file, so this is for reading a mod's texture (it is re-encoded as BC3 into the atlas), never for writing.
+fn decode_dx10(bytes: &[u8]) -> Result<Image> {
+    if bytes.len() < DX10_DATA_AT || &bytes[0..4] != b"DDS " || le32(bytes, 4) != 124 {
+        return Err(DdsError::BadHeader);
+    }
+    let (height, width) = (le32(bytes, 12), le32(bytes, 16));
+    check_dimensions(width, height)?;
+    if !DXGI_BC7.contains(&le32(bytes, HEADER_LEN)) {
+        return Err(DdsError::Dx10Header);
+    }
+    let blocks = |n: u32| (n as usize).div_ceil(4).max(1);
+    let need = blocks(width) * blocks(height) * 16;
+    if bytes.len() - DX10_DATA_AT < need {
+        return Err(DdsError::Truncated);
+    }
+    let mut argb = vec![0_u32; width as usize * height as usize];
+    texture2ddecoder::decode_bc7(
+        &bytes[DX10_DATA_AT..DX10_DATA_AT + need],
+        width as usize,
+        height as usize,
+        &mut argb,
+    )
+    .map_err(|_| DdsError::BadHeader)?;
+    // the decoder writes 0xAARRGGBB in a little-endian u32 per pixel
+    let rgba = argb
+        .iter()
+        .flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, (p >> 24) as u8])
+        .collect();
+    Image::new(width, height, rgba)
+}
+
 /// Decode the largest level of a DDS to RGBA: a block-compressed file (as [`decode`]) or an uncompressed 16, 24 or
 /// 32 bit one described by its colour masks.
 ///
@@ -359,6 +398,9 @@ fn decode_masked(bytes: &[u8]) -> Result<Image> {
 pub fn decode_image(bytes: &[u8]) -> Result<Image> {
     if bytes.len() >= 84 && le32(bytes, 80) & 0x4 == 0 {
         return decode_masked(bytes);
+    }
+    if bytes.len() >= 88 && bytes[84..88] == *b"DX10" {
+        return decode_dx10(bytes);
     }
     decode(bytes)?
         .levels

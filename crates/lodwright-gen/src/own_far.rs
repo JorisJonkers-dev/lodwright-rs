@@ -436,6 +436,10 @@ pub(crate) fn take(
                 }
             }
             if parts.is_empty() {
+                let lost = boxes.iter().find(|(m, _)| *m == n).map_or(0, |(_, p)| {
+                    pieces_of(&block).iter().filter(|pc| pc.vertices.iter().all(|&v| p.holds(block.shapes[pc.shape].vertices[v]))).count()
+                });
+                eprintln!("PROBE no_shape ref={:08X} pos={:?} block=({bx},{by}) pieces_inside_own_box={lost} won={}", i.reference, i.placement.pos, won.get(&n).map_or(0, Vec::len));
                 *out.no_shape.entry(model_of(i)).or_default() += 1;
                 continue;
             }

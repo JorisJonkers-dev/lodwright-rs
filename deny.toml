@@ -39,10 +39,6 @@ allow = [
 confidence-threshold = 0.8
 exceptions = []
 
-# The workspace crates are publish = false; their own licence is checked by the SPDX guard instead.
-[licenses.private]
-ignore = true
-
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"

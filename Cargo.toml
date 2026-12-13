@@ -17,12 +17,13 @@ members = [
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.22.1"
+version = "0.22.1" # x-release-please-version
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-only"
 repository = "https://github.com/JorisJonkers-dev/lodwright-rs"
-publish = false
+keywords = ["lod", "fallout", "modding", "terrain", "nif"]
+categories = ["game-development"]
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -33,12 +34,15 @@ all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
-lodwright-assets = { path = "crates/lodwright-assets" }
-lodwright-core = { path = "crates/lodwright-core" }
-lodwright-dds = { path = "crates/lodwright-dds" }
-lodwright-gen = { path = "crates/lodwright-gen" }
-lodwright-contract = { path = "crates/lodwright-contract" }
-lodwright-api = { path = "crates/lodwright-api" }
-lodwright-nif = { path = "crates/lodwright-nif" }
+# A dependency between published crates carries `version` next to `path`: cargo publish needs it, and it is the
+# workspace version. release-please rewrites every line marked with the annotation below with the release version.
+# The test kit is not published, so its dependents (dev-dependencies only) name it by path alone.
+lodwright-assets = { path = "crates/lodwright-assets", version = "0.22.1" } # x-release-please-version
+lodwright-core = { path = "crates/lodwright-core", version = "0.22.1" } # x-release-please-version
+lodwright-dds = { path = "crates/lodwright-dds", version = "0.22.1" } # x-release-please-version
+lodwright-gen = { path = "crates/lodwright-gen", version = "0.22.1" } # x-release-please-version
+lodwright-contract = { path = "crates/lodwright-contract", version = "0.22.1" } # x-release-please-version
+lodwright-api = { path = "crates/lodwright-api", version = "0.22.1" } # x-release-please-version
+lodwright-nif = { path = "crates/lodwright-nif", version = "0.22.1" } # x-release-please-version
 lodwright-testkit = { path = "crates/lodwright-testkit" }
-lodwright-plugin-meta = { path = "crates/lodwright-plugin-meta" }
+lodwright-plugin-meta = { path = "crates/lodwright-plugin-meta", version = "0.22.1" } # x-release-please-version

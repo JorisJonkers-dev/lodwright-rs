@@ -5,7 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+include = ["/src/**", "/Cargo.toml", "/README.md", "/LICENSE"]
 description = "DDS writing with legacy headers, resize, mip chains and BC1, BC3 and BC5 encoding, with a decoder for tests."
 
 [dependencies]

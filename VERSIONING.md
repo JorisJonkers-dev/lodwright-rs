@@ -1,12 +1,13 @@
 # Versioning and release
 
 lodwright-rs is versioned with SemVer and released by release-please (`release-type: simple`, see
-`docs/PRACTICES.md` for why). Nothing is published to crates.io or any package registry.
+`docs/PRACTICES.md` for why). The library crates and `lodwright-cli` are published on crates.io after the tag, all with the release's version
+([docs/adr/0002-publish-on-crates-io.md](docs/adr/0002-publish-on-crates-io.md)).
 
 1. Land changes through squash-merged pull requests with Conventional Commit titles
    (`feat:`, `fix:`, `chore:`, `feat!:` for breaking changes).
 2. `release.yml` keeps a release pull request open. Merging it tags `vX.Y.Z`, writes `CHANGELOG.md` and bumps
-   `.release-please-manifest.json`.
+   `.release-please-manifest.json`. The `crates-io` job of `release.yml` then publishes the crates.
 3. Pre-1.0 (`0.y.z`): a minor bump is the breaking lever (`bump-minor-pre-major`).
 
 Dependencies, including GitHub Actions, are pinned exactly (actions by commit SHA); Renovate proposes the bumps and

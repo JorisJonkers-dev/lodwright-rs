@@ -57,6 +57,19 @@ tested on its own: its output is compared, piece by piece, with the game's own f
 in; open the LOD page (the far view) and press Generate. lodwright also runs on its own from the command line
 ([docs/USAGE.md](docs/USAGE.md)).
 
+## Use as a crate
+
+The library crates are on crates.io, released together with one version number:
+
+```sh
+cargo add lodwright-api        # LOD generation called in process, with progress, cancel and copyable errors
+cargo install lodwright-cli    # the `lodwright` program
+```
+
+`lodwright-api` is the entry point; `lodwright-contract` holds the plan, result and event documents and their schemas,
+and `lodwright-core`, `-assets`, `-dds`, `-nif`, `-gen` and `-plugin-meta` are what the API is built from. Use one
+version of all of them. The decision and what each package holds: [docs/adr/0002-publish-on-crates-io.md](docs/adr/0002-publish-on-crates-io.md).
+
 ## Learn more
 
 - [Using lodwright](docs/USAGE.md): raul's LOD page, the commands, downloads and checking them.

@@ -5,7 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 license = "GPL-3.0-only"
 repository.workspace = true
-publish.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+include = ["/src/**", "/Cargo.toml", "/README.md", "/LICENSE"]
 description = "Plugin header summaries (masters, master and light flags) read with the esplugin crate."
 
 [dependencies]

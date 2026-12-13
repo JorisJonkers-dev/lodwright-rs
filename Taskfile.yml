@@ -43,6 +43,30 @@ tasks:
       - cargo deny --locked check
       - cargo deny --locked --manifest-path fuzz/Cargo.toml check
 
+  publish:dry-run:
+    desc: What the release workflow publishes to crates.io, up to the upload (every package that is not publish = false, together, so they resolve each other); needs a clean tree
+    cmds:
+      - cargo publish --workspace --dry-run --locked
+      - task: publish:consistency
+
+  publish:consistency:
+    desc: The packages the release job publishes (PACKAGES in release.yml) are the ones cargo publishes, and every package holds the licence text
+    cmd: |
+      set -eu
+      published="$(cargo metadata --no-deps --format-version 1 | jq -r '[.packages[] | select(.publish != []) | .name] | sort | join(" ")')"
+      listed="$(sed -n 's/^ *PACKAGES: *//p' .github/workflows/release.yml | tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//')"
+      if [ "$published" != "$listed" ]; then
+        echo "release.yml PACKAGES is '$listed' but the publishable packages are '$published'" >&2
+        exit 1
+      fi
+      for d in crates/*/; do
+        grep -q '^publish = false' "${d}Cargo.toml" && continue
+        cmp -s LICENSE "${d}LICENSE" || { echo "${d}LICENSE differs from the root LICENSE" >&2; exit 1; }
+      done
+      for d in crates/lodwright-core crates/lodwright-gen; do
+        cmp -s LICENSES/MPL-2.0.txt "$d/LICENSE-MPL-2.0" || { echo "$d/LICENSE-MPL-2.0 differs from LICENSES/MPL-2.0.txt" >&2; exit 1; }
+      done
+
   secrets:
     desc: Scan every commit for secrets
     cmd: gitleaks git --redact --no-banner --config .gitleaks.toml .
@@ -69,6 +93,7 @@ tasks:
       - task: test
       - task: fuzz:check
       - task: deny
+      - task: publish:dry-run
       - task: secrets
       - task: lint:actions
       - task: guards

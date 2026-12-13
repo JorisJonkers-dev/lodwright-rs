@@ -217,6 +217,12 @@ jobs:
       - name: Dependencies
         if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
         run: mise exec -- task deny
+      # What the release workflow publishes to crates.io, up to the upload, so a change cannot make a crate
+      # unpublishable (a path or git dependency, a missing field, a file outside the package, a missing version
+      # next to a sibling path).
+      - name: Publish dry run
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+        run: mise exec -- task publish:dry-run
       - name: Secrets
         if: ${{ !cancelled() }}
         run: mise exec -- task secrets

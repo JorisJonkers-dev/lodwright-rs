@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish.workspace = true
+publish = false
 description = "Synthetic fixture builders (plugin bytes, LAND heights, DDS headers, shape sets): the only test data this repository allows."
 
 [dependencies]
